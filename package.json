@@ -1,0 +1,38 @@
+{
+  "name": "clearinghouse-spike",
+  "version": "1.0.0",
+  "description": "PayPal Integration Spike for Clearinghouse",
+  "main": "dist/index.js",
+  "scripts": {
+    "step1": "tsx scripts/step1-oauth.ts",
+    "step2": "tsx scripts/step2-subscriptions.ts",
+    "step3": "tsx scripts/step3-invoicing.ts",
+    "step3b": "tsx scripts/step3b-real-payment.ts",
+    "step3b:check": "tsx scripts/step3b-real-payment.ts --check",
+    "step4": "tsx scripts/step4-webhook-listener.ts",
+    "tunnel": "localtunnel --port 3000",
+    "build": "tsc"
+  },
+  "keywords": [
+    "paypal",
+    "clearinghouse",
+    "spike",
+    "subscriptions",
+    "invoicing",
+    "webhooks"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "undici": "^8.11.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.0",
+    "localtunnel": "^2.0.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}
