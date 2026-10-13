@@ -11,7 +11,7 @@ import {
   VerifyResult,
 } from '../lib/crypto-ledger.js';
 
-export const LEDGER_ADVISORY_LOCK_KEY = 5577006791947774318n; // 0x4d6572696469616e ('Meridian' in hex)
+export const LEDGER_ADVISORY_LOCK_KEY = 5576989510549987694n; // 0x4d6572696469616e ('Meridian' as big-endian int64)
 
 const ACTION_TYPE_REGEX = /^[A-Z0-9_]{1,64}$/;
 const CURRENCY_REGEX = /^[A-Z]{3}$/;

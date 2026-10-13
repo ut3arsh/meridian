@@ -48,9 +48,9 @@ $$\text{currentHash} = \text{sha256Hex}(\text{JSON.stringify}([\text{sequenceNum
 All ledger appends follow an atomic serialization protocol within a database transaction:
 1. **Acquire Advisory Lock**: Inside the transaction, the application first executes:
    ```sql
-   SELECT pg_advisory_xact_lock(5577006791947774318::bigint);
+   SELECT pg_advisory_xact_lock(5576989510549987694::bigint);
    ```
-   This serializes all concurrent append operations at the PostgreSQL transaction level without table-level row locks.
+   This serializes all concurrent append operations at the PostgreSQL transaction level without table-level row locks (key is `0x4d6572696469616e`, `'Meridian'` as big-endian int64).
 2. **Read Current Head**: After lock acquisition, the engine queries the head row (`findFirst`, ordered by `sequenceNum desc`). Under `READ COMMITTED`, this guarantees a fresh, committed view of the latest sequence number and hash.
 3. **Compute Next Sequence & Hash**:
    - `sequenceNum = head ? head.sequenceNum + 1 : 1`
@@ -85,15 +85,19 @@ The `ChainVerifier` inspects entries in ascending order of `sequenceNum` using c
 ### 5.2 What the Hash Chain Does NOT Detect
 - **Full Chain Recomputation by Database Superuser**: A compromised PostgreSQL administrator with write access could rewrite the entire table from sequence 1 through $N$, recalculating all hashes.
 - **Tail Truncation**: Deleting the most recent rows from the tail leaves an unbroken, internally consistent prefix chain. Internal chain verification will report `valid: true` with a decreased `headSequence`.
+- **Table Truncation (`TRUNCATE`)**: PostgreSQL row-level triggers do not fire on `TRUNCATE TABLE`.
 
 ### 5.3 Hardening & External Anchoring Path
 1. **Append-Only Database Triggers (`trg_forbid_ledger_update`)**:
    PostgreSQL triggers intercept and block any `UPDATE` or `DELETE` statements on `audit_ledger_entries`, raising an exception.
-   > **Important Security Note**: This trigger is strictly **defense in depth** against application bugs, rogue ORM queries, and non-privileged accidental mutations. It is **not** a security boundary against a database administrator or superuser, who possesses privileges to disable triggers (`ALTER TABLE ... DISABLE TRIGGER`), modify tables directly, or re-apply schema migrations.
+   > **Important Security Boundaries & Limitations**:
+   > - **Row-level trigger does not fire on `TRUNCATE`**: PostgreSQL executes row triggers only on individual rows targeted by `UPDATE` or `DELETE`. A `TRUNCATE TABLE` bypasses row-level triggers unless an explicit `TRUNCATE` trigger is created or DDL permissions are revoked.
+   > - **Table owner privileges**: The table owner or superuser can disable (`ALTER TABLE audit_ledger_entries DISABLE TRIGGER trg_forbid_ledger_update;`) or drop the trigger (`DROP TRIGGER ...`).
+   > - **Defense in depth only**: This trigger provides defense in depth against application logic bugs, rogue ORM updates, and non-privileged operations. It is not an impermeable barrier against a malicious database administrator.
 2. **External Head-Hash Anchoring**:
    Regularly publish the latest `(headSequence, headHash)` tuple to an external source:
    - Git tags or signed commit messages in a protected repository.
    - Public RFC 3161 timestamping authorities or transparency logs.
    - Public blockchain or decentralized witness networks.
-   External anchoring prevents undetected tail truncation and undetected full-chain recomputation by a privileged DB operator.
+   External anchoring prevents undetected tail truncation, table truncation, and undetected full-chain recomputation by a privileged DB operator.
 

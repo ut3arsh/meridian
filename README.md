@@ -45,6 +45,19 @@ Meridian is an Autonomous Invoicing and Accounts Receivable (AR) Clearinghouse. 
    npm start
    ```
 
+## Resetting the Development Ledger
+
+To reset the development ledger back to an empty state:
+- **Full migration reset**:
+  ```bash
+  npx prisma migrate reset
+  ```
+- **Fast SQL truncate**:
+  ```sql
+  TRUNCATE TABLE audit_ledger_entries, action_tokens, clearinghouse_cases CASCADE;
+  ```
+  *(Note: PostgreSQL row-level triggers do not fire on `TRUNCATE`, enabling clean local dev resets).*
+
 ## Running Tests
 
 Run the full Vitest test suite:
@@ -56,3 +69,4 @@ Run TypeScript type checking:
 ```bash
 npm run typecheck
 ```
+
