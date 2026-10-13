@@ -130,15 +130,46 @@ describe('ledger integration tests', () => {
     expect(verification.headSequence).toBe(totalWorkers);
   });
 
+  async function withTriggerDisabled<T>(fn: () => Promise<T>): Promise<T> {
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE audit_ledger_entries DISABLE TRIGGER trg_forbid_ledger_update;'
+    );
+    try {
+      return await fn();
+    } finally {
+      await prisma.$executeRawUnsafe(
+        'ALTER TABLE audit_ledger_entries ENABLE TRIGGER trg_forbid_ledger_update;'
+      );
+    }
+  }
+
+  it('append-only trigger blocks direct UPDATE and DELETE queries', async () => {
+    await appendEntry({ actionType: 'TRIGGER_CHECK', payload: { guarded: true } });
+
+    await expect(
+      prisma.$executeRawUnsafe(
+        `UPDATE audit_ledger_entries SET status = 'TAMPERED' WHERE sequence_num = 1;`
+      )
+    ).rejects.toThrow(/append-only/);
+
+    await expect(
+      prisma.$executeRawUnsafe(
+        `DELETE FROM audit_ledger_entries WHERE sequence_num = 1;`
+      )
+    ).rejects.toThrow(/append-only/);
+  });
+
   describe('TAMPER via raw SQL', () => {
     it('detects PAYLOAD_HASH_MISMATCH when payload is altered', async () => {
       await appendEntry({ actionType: 'A1', payload: { a: 1 } });
       await appendEntry({ actionType: 'A2', payload: { a: 2 } });
       await appendEntry({ actionType: 'A3', payload: { a: 3 } });
 
-      await prisma.$executeRawUnsafe(
-        `UPDATE audit_ledger_entries SET payload_canonical = '{"tampered":true}' WHERE sequence_num = 2;`
-      );
+      await withTriggerDisabled(async () => {
+        await prisma.$executeRawUnsafe(
+          `UPDATE audit_ledger_entries SET payload_canonical = '{"tampered":true}' WHERE sequence_num = 2;`
+        );
+      });
 
       const res = await verifyChain();
       expect(res.valid).toBe(false);
@@ -151,9 +182,11 @@ describe('ledger integration tests', () => {
       await appendEntry({ actionType: 'A2', payload: { a: 2 } });
       await appendEntry({ actionType: 'A3', payload: { a: 3 } });
 
-      await prisma.$executeRawUnsafe(
-        `UPDATE audit_ledger_entries SET previous_hash = '${'1'.repeat(64)}' WHERE sequence_num = 2;`
-      );
+      await withTriggerDisabled(async () => {
+        await prisma.$executeRawUnsafe(
+          `UPDATE audit_ledger_entries SET previous_hash = '${'1'.repeat(64)}' WHERE sequence_num = 2;`
+        );
+      });
 
       const res = await verifyChain();
       expect(res.valid).toBe(false);
@@ -166,9 +199,11 @@ describe('ledger integration tests', () => {
       await appendEntry({ actionType: 'A2', amount: '20.00', payload: { a: 2 } });
       await appendEntry({ actionType: 'A3', amount: '30.00', payload: { a: 3 } });
 
-      await prisma.$executeRawUnsafe(
-        `UPDATE audit_ledger_entries SET amount = 999.99 WHERE sequence_num = 2;`
-      );
+      await withTriggerDisabled(async () => {
+        await prisma.$executeRawUnsafe(
+          `UPDATE audit_ledger_entries SET amount = 999.99 WHERE sequence_num = 2;`
+        );
+      });
 
       const res = await verifyChain();
       expect(res.valid).toBe(false);
@@ -181,9 +216,11 @@ describe('ledger integration tests', () => {
       await appendEntry({ actionType: 'A2', payload: { a: 2 } });
       await appendEntry({ actionType: 'A3', payload: { a: 3 } });
 
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM audit_ledger_entries WHERE sequence_num = 2;`
-      );
+      await withTriggerDisabled(async () => {
+        await prisma.$executeRawUnsafe(
+          `DELETE FROM audit_ledger_entries WHERE sequence_num = 2;`
+        );
+      });
 
       const res = await verifyChain();
       expect(res.valid).toBe(false);
@@ -207,9 +244,11 @@ describe('ledger integration tests', () => {
       // internal verification alone cannot detect that sequence 3 was truncated.
       // Mitigation: External head-hash anchoring (e.g., git commit tag, public timestamping,
       // or publishing signed digest) as documented in docs/LEDGER_SPEC.md.
-      await prisma.$executeRawUnsafe(
-        `DELETE FROM audit_ledger_entries WHERE sequence_num = 3;`
-      );
+      await withTriggerDisabled(async () => {
+        await prisma.$executeRawUnsafe(
+          `DELETE FROM audit_ledger_entries WHERE sequence_num = 3;`
+        );
+      });
 
       const res = await verifyChain();
       expect(res.valid).toBe(true);

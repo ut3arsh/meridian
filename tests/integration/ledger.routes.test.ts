@@ -53,8 +53,17 @@ describe('ledger routes integration tests', () => {
       await appendEntry({ actionType: 'ACTION_2', payload: { step: 2 } });
 
       await prisma.$executeRawUnsafe(
-        `UPDATE audit_ledger_entries SET payload_canonical = '{"tampered":true}' WHERE sequence_num = 2;`
+        'ALTER TABLE audit_ledger_entries DISABLE TRIGGER trg_forbid_ledger_update;'
       );
+      try {
+        await prisma.$executeRawUnsafe(
+          `UPDATE audit_ledger_entries SET payload_canonical = '{"tampered":true}' WHERE sequence_num = 2;`
+        );
+      } finally {
+        await prisma.$executeRawUnsafe(
+          'ALTER TABLE audit_ledger_entries ENABLE TRIGGER trg_forbid_ledger_update;'
+        );
+      }
 
       const res = await request(app).get('/api/ledger/verify');
       expect(res.status).toBe(200);

@@ -87,9 +87,13 @@ The `ChainVerifier` inspects entries in ascending order of `sequenceNum` using c
 - **Tail Truncation**: Deleting the most recent rows from the tail leaves an unbroken, internally consistent prefix chain. Internal chain verification will report `valid: true` with a decreased `headSequence`.
 
 ### 5.3 Hardening & External Anchoring Path
-1. **Append-Only Database Triggers**: Add PostgreSQL triggers that forbid `UPDATE` and `DELETE` queries on `audit_ledger_entries` (defense-in-depth against accidental application logic errors).
-2. **External Head-Hash Anchoring**: Regularly publish the latest `(headSequence, headHash)` tuple to an external source:
+1. **Append-Only Database Triggers (`trg_forbid_ledger_update`)**:
+   PostgreSQL triggers intercept and block any `UPDATE` or `DELETE` statements on `audit_ledger_entries`, raising an exception.
+   > **Important Security Note**: This trigger is strictly **defense in depth** against application bugs, rogue ORM queries, and non-privileged accidental mutations. It is **not** a security boundary against a database administrator or superuser, who possesses privileges to disable triggers (`ALTER TABLE ... DISABLE TRIGGER`), modify tables directly, or re-apply schema migrations.
+2. **External Head-Hash Anchoring**:
+   Regularly publish the latest `(headSequence, headHash)` tuple to an external source:
    - Git tags or signed commit messages in a protected repository.
    - Public RFC 3161 timestamping authorities or transparency logs.
    - Public blockchain or decentralized witness networks.
-   External anchoring prevents undetected tail truncation and undetected full-chain recomputation.
+   External anchoring prevents undetected tail truncation and undetected full-chain recomputation by a privileged DB operator.
+
