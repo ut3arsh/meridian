@@ -1,0 +1,82 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum AutonomyLevel {
+  L0_OBSERVE
+  L1_ASSIST
+  L2_BOUNDED
+}
+
+enum CaseStatus {
+  PENDING
+  ESCALATED
+  TOKEN_ISSUED
+  EXECUTED
+  SETTLED
+  VETOED
+  FAILED
+}
+
+model ClearinghouseCase {
+  id              String        @id @default(uuid()) @db.Uuid
+  agentId         String        @map("agent_id")
+  recipientEmail  String        @map("recipient_email")
+  requestedAmount Decimal       @map("requested_amount") @db.Decimal(10, 2)
+  currency        String        @default("USD") @db.VarChar(3)
+  intentSummary   String        @map("intent_summary")
+  confidence      Decimal?      @db.Decimal(4, 3)
+  draftInvoiceId  String?       @map("draft_invoice_id")
+  autonomyLevel   AutonomyLevel @default(L1_ASSIST) @map("autonomy_level")
+  status          CaseStatus    @default(PENDING)
+  rejectionReason String?       @map("rejection_reason")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  actionTokens  ActionToken[]
+  ledgerEntries AuditLedgerEntry[]
+
+  @@index([recipientEmail, createdAt])
+  @@map("clearinghouse_cases")
+}
+
+model ActionToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  caseId     String    @map("case_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumed   Boolean   @default(false)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  case ClearinghouseCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
+
+  @@index([caseId])
+  @@map("action_tokens")
+}
+
+model AuditLedgerEntry {
+  sequenceNum      BigInt   @id @map("sequence_num")
+  entryUuid        String   @unique @default(uuid()) @map("entry_uuid") @db.Uuid
+  caseId           String?  @map("case_id") @db.Uuid
+  actionType       String   @map("action_type") @db.VarChar(64)
+  amount           Decimal? @db.Decimal(10, 2)
+  currency         String?  @db.VarChar(3)
+  status           String?  @db.VarChar(32)
+  payloadCanonical String   @map("payload_canonical") @db.Text
+  payloadJson      Json     @map("payload_json")
+  payloadHash      String   @map("payload_hash") @db.VarChar(64)
+  previousHash     String   @map("previous_hash") @db.VarChar(64)
+  currentHash      String   @map("current_hash") @db.VarChar(64)
+  recordedAt       DateTime @map("recorded_at") @db.Timestamptz(3)
+
+  case ClearinghouseCase? @relation(fields: [caseId], references: [id], onDelete: Restrict)
+
+  @@index([caseId])
+  @@map("audit_ledger_entries")
+}
