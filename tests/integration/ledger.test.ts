@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { PrismaClient } from '@prisma/client';
 import { prisma } from '../../src/db/prisma.js';
 import { truncateTables } from '../setup/db-helper.js';
 import {
@@ -146,17 +147,31 @@ describe('ledger integration tests', () => {
   it('append-only trigger blocks direct UPDATE and DELETE queries', async () => {
     await appendEntry({ actionType: 'TRIGGER_CHECK', payload: { guarded: true } });
 
-    await expect(
-      prisma.$executeRawUnsafe(
-        `UPDATE audit_ledger_entries SET status = 'TAMPERED' WHERE sequence_num = 1;`
-      )
-    ).rejects.toThrow(/append-only/);
+    // Use a quiet client without error logging so expected DB trigger errors don't pollute test output
+    const silentPrisma = new PrismaClient({
+      datasources: {
+        db: {
+          url: process.env.TEST_DATABASE_URL || process.env.DATABASE_URL,
+        },
+      },
+      log: [],
+    });
 
-    await expect(
-      prisma.$executeRawUnsafe(
-        `DELETE FROM audit_ledger_entries WHERE sequence_num = 1;`
-      )
-    ).rejects.toThrow(/append-only/);
+    try {
+      await expect(
+        silentPrisma.$executeRawUnsafe(
+          `UPDATE audit_ledger_entries SET status = 'TAMPERED' WHERE sequence_num = 1;`
+        )
+      ).rejects.toThrow(/append-only/);
+
+      await expect(
+        silentPrisma.$executeRawUnsafe(
+          `DELETE FROM audit_ledger_entries WHERE sequence_num = 1;`
+        )
+      ).rejects.toThrow(/append-only/);
+    } finally {
+      await silentPrisma.$disconnect();
+    }
   });
 
   describe('TAMPER via raw SQL', () => {
