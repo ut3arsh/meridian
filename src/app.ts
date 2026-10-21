@@ -13,6 +13,7 @@ export function createApp(): Express {
   app.use(express.json());
 
   app.use('/', healthRouter);
+  app.use('/api', healthRouter);
   app.use('/api/ledger', ledgerRouter);
   app.use('/api/cases', caseRouter);
   app.use('/api/counterparties', counterpartyRouter);
