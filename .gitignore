@@ -6,3 +6,4 @@ dist
 active-invoice.json
 webhook-events.jsonl
 *.jsonl
+demo-keys.local.json

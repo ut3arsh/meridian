@@ -10,6 +10,15 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   TEST_DATABASE_URL: z.string().optional(),
   ACTION_TOKEN_SECRET: z.string().min(32, 'ACTION_TOKEN_SECRET must be at least 32 characters long'),
+  ADMIN_API_KEY: z.string().min(32, 'ADMIN_API_KEY must be at least 32 characters long'),
+
+  POLICY_PER_INVOICE_CAP: z.string().default('100.00'),
+  POLICY_VELOCITY_WINDOW_DAYS: z.coerce.number().int().positive().default(7),
+  POLICY_VELOCITY_MAX: z.coerce.number().int().nonnegative().default(1),
+  POLICY_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
+  POLICY_CONFIDENCE_THRESHOLD: z.string().default('0.70'),
+  POLICY_ALLOWED_CURRENCIES: z.string().default('USD'),
+  POLICY_UNKNOWN_COUNTERPARTY_OUTCOME: z.enum(['ESCALATE', 'VETO']).default('ESCALATE'),
 
   // PayPal sandbox credentials (optional for Task 1, used in spike)
   PAYPAL_CLIENT_ID: z.string().optional(),

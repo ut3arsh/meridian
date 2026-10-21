@@ -21,6 +21,38 @@ enum CaseStatus {
   SETTLED
   VETOED
   FAILED
+  OBSERVED
+  CLEARED
+}
+
+enum CounterpartyStatus {
+  ACTIVE
+  BLOCKED
+}
+
+model Counterparty {
+  id               String             @id @default(uuid()) @db.Uuid
+  email            String             @unique // always stored lowercase
+  name             String
+  status           CounterpartyStatus @default(ACTIVE)
+  hasActiveDispute Boolean            @default(false) @map("has_active_dispute")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("counterparties")
+}
+
+model AgentPolicy {
+  id            String        @id @default(uuid()) @db.Uuid
+  agentId       String        @unique @map("agent_id")
+  displayName   String        @map("display_name")
+  autonomyLevel AutonomyLevel @default(L0_OBSERVE) @map("autonomy_level") // fail closed
+  apiKeyHash    String        @unique @map("api_key_hash") @db.VarChar(64) // sha256 hex of the key
+  isActive      Boolean       @default(true) @map("is_active")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("agent_policies")
 }
 
 model ClearinghouseCase {
@@ -31,6 +63,15 @@ model ClearinghouseCase {
   currency        String        @default("USD") @db.VarChar(3)
   intentSummary   String        @map("intent_summary")
   confidence      Decimal?      @db.Decimal(4, 3)
+  idempotencyKey  String        @map("idempotency_key")
+  requestHash     String        @map("request_hash") @db.VarChar(64)
+  lineItems       Json          @map("line_items")
+  policyDecision  Json?         @map("policy_decision")
+  policyVersion   String?       @map("policy_version")
+  decidedAt       DateTime?     @map("decided_at") @db.Timestamptz(3)
+  reviewedBy      String?       @map("reviewed_by")
+  reviewedAt      DateTime?     @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote      String?       @map("review_note")
   draftInvoiceId  String?       @map("draft_invoice_id")
   autonomyLevel   AutonomyLevel @default(L1_ASSIST) @map("autonomy_level")
   status          CaseStatus    @default(PENDING)
@@ -41,6 +82,8 @@ model ClearinghouseCase {
   actionTokens  ActionToken[]
   ledgerEntries AuditLedgerEntry[]
 
+  @@unique([agentId, idempotencyKey])
+  @@index([agentId, createdAt])
   @@index([recipientEmail, createdAt])
   @@map("clearinghouse_cases")
 }
