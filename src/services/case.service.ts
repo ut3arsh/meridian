@@ -333,7 +333,9 @@ export async function createCase(
           payload: {
             outcome: decision.outcome,
             reasons: decision.reasons,
-            wouldHaveBeen: decision.wouldHaveBeen,
+            ...(decision.wouldHaveBeen !== undefined
+              ? { wouldHaveBeen: decision.wouldHaveBeen }
+              : {}),
             trace: decision.trace,
             policyVersion: decision.policyVersion,
             configSnapshot: decision.configSnapshot,

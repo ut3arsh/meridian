@@ -11,6 +11,8 @@
     "test": "vitest run",
     "prisma:migrate": "prisma migrate dev",
     "ledger:seed": "tsx scripts/seed-ledger.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "demo:walkthrough": "tsx scripts/demo-walkthrough.ts",
     "step1": "tsx spike/step1-oauth.ts",
     "step2": "tsx spike/step2-subscriptions.ts",
     "step3": "tsx spike/step3-invoicing.ts",
