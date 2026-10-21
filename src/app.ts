@@ -1,6 +1,10 @@
 import express, { Express } from 'express';
 import { healthRouter } from './routes/health.routes.js';
 import { ledgerRouter } from './routes/ledger.routes.js';
+import { caseRouter } from './routes/case.routes.js';
+import { counterpartyRouter } from './routes/counterparty.routes.js';
+import { agentRouter } from './routes/agent.routes.js';
+import { policyRouter } from './routes/policy.routes.js';
 import { errorHandler } from './middleware/error-handler.js';
 
 export function createApp(): Express {
@@ -10,6 +14,10 @@ export function createApp(): Express {
 
   app.use('/', healthRouter);
   app.use('/api/ledger', ledgerRouter);
+  app.use('/api/cases', caseRouter);
+  app.use('/api/counterparties', counterpartyRouter);
+  app.use('/api/agents', agentRouter);
+  app.use('/api/policy', policyRouter);
 
   app.use(errorHandler);
 
