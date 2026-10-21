@@ -22,7 +22,7 @@ describe('Atomicity and System Invariant Tests', () => {
         isActive: true,
       },
     });
-    return { agentId, rawKey, autonomyLevel };
+    return { agentId, rawKey, autonomyLevel, displayName: `Agent ${agentId}` };
   }
 
   async function seedCounterparty(email: string) {
