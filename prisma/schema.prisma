@@ -72,12 +72,17 @@ model ClearinghouseCase {
   reviewedBy      String?       @map("reviewed_by")
   reviewedAt      DateTime?     @map("reviewed_at") @db.Timestamptz(3)
   reviewNote      String?       @map("review_note")
-  draftInvoiceId  String?       @map("draft_invoice_id")
-  autonomyLevel   AutonomyLevel @default(L1_ASSIST) @map("autonomy_level")
-  status          CaseStatus    @default(PENDING)
-  rejectionReason String?       @map("rejection_reason")
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  draftInvoiceId      String?        @map("draft_invoice_id")
+  paypalInvoiceNumber String?        @unique @map("paypal_invoice_number")
+  settlementTxnId     String?        @map("settlement_txn_id")
+  settledAmount       Decimal?       @map("settled_amount") @db.Decimal(10, 2)
+  settledAt           DateTime?      @map("settled_at") @db.Timestamptz(3)
+  failureReason       String?        @map("failure_reason")
+  autonomyLevel       AutonomyLevel  @default(L1_ASSIST) @map("autonomy_level")
+  status              CaseStatus     @default(PENDING)
+  rejectionReason     String?        @map("rejection_reason")
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   actionTokens  ActionToken[]
   ledgerEntries AuditLedgerEntry[]
@@ -89,18 +94,42 @@ model ClearinghouseCase {
 }
 
 model ActionToken {
-  id         String    @id @default(uuid()) @db.Uuid
-  caseId     String    @map("case_id") @db.Uuid
-  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
-  consumed   Boolean   @default(false)
-  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id          String    @id @default(uuid()) @db.Uuid
+  caseId      String    @map("case_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(64)
+  payloadHash String    @map("payload_hash") @db.VarChar(64)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumed    Boolean   @default(false)
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   case ClearinghouseCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
 
   @@index([caseId])
   @@map("action_tokens")
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+model WebhookEvent {
+  id               String                  @id @default(uuid()) @db.Uuid
+  paypalEventId    String                  @unique @map("paypal_event_id")
+  eventType        String                  @map("event_type")
+  resourceId       String?                 @map("resource_id")
+  payload          Json
+  processingStatus WebhookProcessingStatus @default(RECEIVED) @map("processing_status")
+  attempts         Int                     @default(0)
+  lastError        String?                 @map("last_error")
+  receivedAt       DateTime                @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt      DateTime?               @map("processed_at") @db.Timestamptz(3)
+
+  @@index([processingStatus, receivedAt])
+  @@map("webhook_events")
 }
 
 model AuditLedgerEntry {
