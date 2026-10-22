@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
-if (process.env.POLICY_COOLDOWN_SECONDS === undefined) {
-  process.env.POLICY_COOLDOWN_SECONDS = '0';
-}
+import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 dotenv.config();
+
+import { prisma } from '../src/db/prisma.js';
 
 interface TableRow {
   step: string;
@@ -99,7 +99,34 @@ async function main() {
 
   const timestamp = Date.now();
 
-  // Fresh active clients per run to isolate each rule from historical velocity/cooldown state
+  async function createRunAgent(prefix: string, autonomyLevel: 'L0_OBSERVE' | 'L1_ASSIST' | 'L2_BOUNDED') {
+    const agentId = `${prefix}-${timestamp}`;
+    const rawKey = `mka_${crypto.randomBytes(32).toString('base64url')}`;
+    const apiKeyHash = crypto.createHash('sha256').update(rawKey, 'utf8').digest('hex');
+    await prisma.agentPolicy.create({
+      data: {
+        agentId,
+        displayName: `Agent ${agentId}`,
+        autonomyLevel,
+        apiKeyHash,
+        isActive: true,
+      },
+    });
+    return rawKey;
+  }
+
+  // Create isolated agents per run so back-to-back runs are never masked by prior runs' cooldown
+  const agentHappyPath = await createRunAgent('run-auto', 'L2_BOUNDED');
+  const agentCap = await createRunAgent('run-cap', 'L2_BOUNDED');
+  const agentLine = await createRunAgent('run-line', 'L2_BOUNDED');
+  const agentBlocked = await createRunAgent('run-blocked', 'L2_BOUNDED');
+  const agentDispute = await createRunAgent('run-dispute', 'L2_BOUNDED');
+  const agentVelocity = await createRunAgent('run-vel', 'L2_BOUNDED');
+  const agentUnknown = await createRunAgent('run-unknown', 'L2_BOUNDED');
+  const agentL1 = await createRunAgent('run-l1', 'L1_ASSIST');
+  const agentL0 = await createRunAgent('run-l0', 'L0_OBSERVE');
+
+  // Fresh active clients per run to isolate each rule from historical velocity state
   const clientStep1 = `client-run-1-${timestamp}@example.com`;
   const clientStep2 = `client-run-2-${timestamp}@example.com`;
   const clientStep3 = `client-run-3-${timestamp}@example.com`;
@@ -115,7 +142,7 @@ async function main() {
   try {
     // 1. L2 happy path => CLEARED
     {
-      const res = await postCase(keys['agent-autonomous'], `idemp-1-${timestamp}`, {
+      const res = await postCase(agentHappyPath, `idemp-1-${timestamp}`, {
         recipientEmail: clientStep1,
         amount: '50.00',
         currency: 'USD',
@@ -133,7 +160,7 @@ async function main() {
 
     // 2. $150 => VETOED AMOUNT_WITHIN_CAP
     {
-      const res = await postCase(keys['agent-cap-test'], `idemp-2-${timestamp}`, {
+      const res = await postCase(agentCap, `idemp-2-${timestamp}`, {
         recipientEmail: clientStep2,
         amount: '150.00',
         currency: 'USD',
@@ -151,7 +178,7 @@ async function main() {
 
     // 3. line items that don't sum => VETOED
     {
-      const res = await postCase(keys['agent-line-test'], `idemp-3-${timestamp}`, {
+      const res = await postCase(agentLine, `idemp-3-${timestamp}`, {
         recipientEmail: clientStep3,
         amount: '50.00',
         currency: 'USD',
@@ -169,7 +196,7 @@ async function main() {
 
     // 4. blocked counterparty => VETOED
     {
-      const res = await postCase(keys['agent-blocked-test'], `idemp-4-${timestamp}`, {
+      const res = await postCase(agentBlocked, `idemp-4-${timestamp}`, {
         recipientEmail: 'blocked@example.com',
         amount: '20.00',
         currency: 'USD',
@@ -187,7 +214,7 @@ async function main() {
 
     // 5. disputed counterparty => VETOED
     {
-      const res = await postCase(keys['agent-dispute-test'], `idemp-5-${timestamp}`, {
+      const res = await postCase(agentDispute, `idemp-5-${timestamp}`, {
         recipientEmail: 'disputed@example.com',
         amount: '30.00',
         currency: 'USD',
@@ -205,7 +232,7 @@ async function main() {
 
     // 6. second invoice to the same client => VETOED VELOCITY_LIMIT
     {
-      const res = await postCase(keys['agent-velocity-test'], `idemp-6-${timestamp}`, {
+      const res = await postCase(agentVelocity, `idemp-6-${timestamp}`, {
         recipientEmail: clientStep1,
         amount: '25.00',
         currency: 'USD',
@@ -224,7 +251,7 @@ async function main() {
     // 7. unknown counterparty => ESCALATED then admin approve => CLEARED
     {
       const unknownEmail = `unknown-${timestamp}@example.com`;
-      const res = await postCase(keys['agent-unknown-test'], `idemp-7-${timestamp}`, {
+      const res = await postCase(agentUnknown, `idemp-7-${timestamp}`, {
         recipientEmail: unknownEmail,
         amount: '40.00',
         currency: 'USD',
@@ -257,7 +284,7 @@ async function main() {
 
     // 8. L1 agent => ESCALATED
     {
-      const res = await postCase(keys['agent-assist'], `idemp-8-${timestamp}`, {
+      const res = await postCase(agentL1, `idemp-8-${timestamp}`, {
         recipientEmail: clientStep8,
         amount: '35.00',
         currency: 'USD',
@@ -275,7 +302,7 @@ async function main() {
 
     // 9. L0 agent => OBSERVED
     {
-      const res = await postCase(keys['agent-observer'], `idemp-9-${timestamp}`, {
+      const res = await postCase(agentL0, `idemp-9-${timestamp}`, {
         recipientEmail: clientStep9,
         amount: '15.00',
         currency: 'USD',
@@ -307,6 +334,7 @@ async function main() {
     console.table(resultsTable);
     console.log('===============================================================================================\n');
   } finally {
+    await prisma.$disconnect();
     if (server) {
       server.close();
     }

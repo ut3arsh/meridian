@@ -26,18 +26,37 @@ const envSchema = z.object({
   PAYPAL_BASE_URL: z.string().optional(),
   PAYPAL_WEBHOOK_ID: z.string().optional(),
   SANDBOX_BUYER_EMAIL: z.string().optional(),
+}).superRefine((data, ctx) => {
+  if (data.NODE_ENV === 'production') {
+    if (data.ADMIN_API_KEY.length < 32 || data.ADMIN_API_KEY.toLowerCase().includes('change-me')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ADMIN_API_KEY'],
+        message: 'In production, ADMIN_API_KEY must be at least 32 characters and cannot contain "change-me"',
+      });
+    }
+    if (data.ACTION_TOKEN_SECRET.length < 32 || data.ACTION_TOKEN_SECRET.toLowerCase().includes('change-me')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['ACTION_TOKEN_SECRET'],
+        message: 'In production, ACTION_TOKEN_SECRET must be at least 32 characters and cannot contain "change-me"',
+      });
+    }
+  }
 });
 
-const parsed = envSchema.safeParse(process.env);
-
-if (!parsed.success) {
-  const issues = parsed.error.issues
-    .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
-    .join('\n');
-  const message = `Invalid environment variables:\n${issues}`;
-  console.error(message);
-  throw new Error(message);
+export function parseEnv(rawEnv: Record<string, string | undefined>): z.infer<typeof envSchema> {
+  const parsed = envSchema.safeParse(rawEnv);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
+      .join('\n');
+    const message = `Invalid environment variables:\n${issues}`;
+    throw new Error(message);
+  }
+  return parsed.data;
 }
 
-export const env = parsed.data;
+export const env = parseEnv(process.env);
 export type Env = z.infer<typeof envSchema>;
+
