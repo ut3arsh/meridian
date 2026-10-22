@@ -215,7 +215,7 @@ describe('Admin Lifecycle and Review Integration Tests', () => {
       orderBy: { sequenceNum: 'desc' },
     });
     expect(entry1).toBeDefined();
-    expect((entry1!.payloadJson as any).email).toBe('audit-cp@example.com');
+    expect((entry1!.payloadJson as Record<string, unknown>).email).toBe('audit-cp@example.com');
 
     // 2. Counterparty update
     const patchCpRes = await request(app)
@@ -229,7 +229,7 @@ describe('Admin Lifecycle and Review Integration Tests', () => {
       orderBy: { sequenceNum: 'desc' },
     });
     expect(entry2).toBeDefined();
-    const cpPayload = entry2!.payloadJson as any;
+    const cpPayload = entry2!.payloadJson as Record<string, Record<string, unknown>>;
     expect(cpPayload.before.hasActiveDispute).toBe(false);
     expect(cpPayload.after.hasActiveDispute).toBe(true);
 
@@ -246,8 +246,8 @@ describe('Admin Lifecycle and Review Integration Tests', () => {
       orderBy: { sequenceNum: 'desc' },
     });
     expect(entry3).toBeDefined();
-    const agentPayload = entry3!.payloadJson as any;
-    expect(agentPayload.agentId).toBe('agent-policy-audit');
+    const agentPayload = entry3!.payloadJson as Record<string, Record<string, unknown>>;
+    expect((agentPayload as Record<string, unknown>).agentId).toBe('agent-policy-audit');
     expect(agentPayload.before.autonomyLevel).toBe('L0_OBSERVE');
     expect(agentPayload.after.autonomyLevel).toBe('L2_BOUNDED');
     expect(agentPayload.before.isActive).toBe(true);

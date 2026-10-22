@@ -13,6 +13,65 @@ export interface PaypalClientOptions {
   webhookId?: string;
 }
 
+interface OAuthTokenResponse {
+  access_token: string;
+  expires_in?: number;
+  [key: string]: unknown;
+}
+
+interface InvoiceLink {
+  rel: string;
+  href: string;
+  method?: string;
+}
+
+interface InvoiceItemResponse {
+  name?: string;
+  quantity?: number;
+  unit_amount?: { value?: string; currency_code?: string };
+  [key: string]: unknown;
+}
+
+interface PaypalDraftResponse {
+  id?: string;
+  href?: string;
+  links?: InvoiceLink[];
+  [key: string]: unknown;
+}
+
+interface PaypalInvoiceResponse {
+  id?: string;
+  status?: string;
+  detail?: {
+    invoice_number?: string;
+    currency_code?: string;
+    [key: string]: unknown;
+  };
+  primary_recipients?: Array<{
+    billing_info?: {
+      email_address?: string;
+    };
+  }>;
+  amount?: {
+    currency_code?: string;
+    value?: string;
+  };
+  items?: InvoiceItemResponse[];
+  links?: InvoiceLink[];
+  [key: string]: unknown;
+}
+
+interface WebhookVerificationResponse {
+  verification_status?: string;
+  [key: string]: unknown;
+}
+
+interface LineItemRecord {
+  name: string;
+  quantity: number | string;
+  unitAmount: string;
+}
+
 export class PaypalClient {
   readonly baseUrl: string;
   private readonly clientId: string;
@@ -80,13 +139,13 @@ export class PaypalClient {
           signal: AbortSignal.timeout(this.timeoutMs),
         });
 
-        const data = (await response.json()) as any;
+        const data = (await response.json()) as OAuthTokenResponse;
         if (!response.ok) {
-          throw mapPaypalError(response.status, data);
+          throw mapPaypalError(response.status, data, this.clientSecret);
         }
 
-        const accessToken = data.access_token as string;
-        const expiresIn = (data.expires_in as number) || 3600;
+        const accessToken = data.access_token;
+        const expiresIn = data.expires_in || 3600;
         this.cachedAccessToken = accessToken;
         this.tokenExpiresAtMs = Date.now() + expiresIn * 1000;
 
@@ -97,7 +156,7 @@ export class PaypalClient {
           continue;
         }
         if (err instanceof PaypalApiError) throw err;
-        throw mapPaypalError(500, err instanceof Error ? err.message : String(err));
+        throw mapPaypalError(500, err instanceof Error ? err.message : String(err), this.clientSecret);
       }
     }
   }
@@ -116,7 +175,7 @@ export class PaypalClient {
     const invoiceNumber = `MER-${shortHex}`;
 
     const items = Array.isArray(caseRow.lineItems)
-      ? (caseRow.lineItems as any[]).map((item) => ({
+      ? (caseRow.lineItems as unknown as LineItemRecord[]).map((item) => ({
           name: item.name,
           quantity: String(item.quantity),
           unit_amount: {
@@ -167,9 +226,9 @@ export class PaypalClient {
       signal: AbortSignal.timeout(this.timeoutMs),
     });
 
-    const data = (await response.json()) as any;
+    const data = (await response.json()) as PaypalDraftResponse;
     if (!response.ok) {
-      throw mapPaypalError(response.status, data);
+      throw mapPaypalError(response.status, data, this.clientSecret);
     }
 
     let invoiceId = data.id;
@@ -215,13 +274,13 @@ export class PaypalClient {
           signal: AbortSignal.timeout(this.timeoutMs),
         });
 
-        const data = (await response.json()) as any;
+        const data = (await response.json()) as PaypalInvoiceResponse;
         if (!response.ok) {
-          throw mapPaypalError(response.status, data);
+          throw mapPaypalError(response.status, data, this.clientSecret);
         }
 
         const items = Array.isArray(data.items)
-          ? data.items.map((i: any) => ({
+          ? data.items.map((i) => ({
               name: i.name || '',
               quantity: i.quantity || 1,
               unitAmount: i.unit_amount?.value || '0.00',
@@ -229,7 +288,7 @@ export class PaypalClient {
           : [];
 
         const payerViewUrl =
-          data.links?.find((l: any) => l.rel === 'payer-view')?.href ||
+          data.links?.find((l) => l.rel === 'payer-view')?.href ||
           `https://www.sandbox.paypal.com/invoice/p/#${invoiceId}`;
 
         return {
@@ -249,7 +308,7 @@ export class PaypalClient {
           continue;
         }
         if (err instanceof PaypalApiError) throw err;
-        throw mapPaypalError(500, err instanceof Error ? err.message : String(err));
+        throw mapPaypalError(500, err instanceof Error ? err.message : String(err), this.clientSecret);
       }
     }
   }
@@ -262,7 +321,7 @@ export class PaypalClient {
   async sendInvoice(
     invoiceId: string,
     grant: ExecutionGrant
-  ): Promise<{ status: string; payerViewUrl?: string; raw?: unknown }> {
+  ): Promise<{ status: string; payerViewUrl: string; raw: unknown }> {
     const token = await this.getAccessToken();
     const url = `${this.baseUrl}/v2/invoicing/invoices/${encodeURIComponent(invoiceId)}/send`;
 
@@ -277,21 +336,22 @@ export class PaypalClient {
       signal: AbortSignal.timeout(this.timeoutMs),
     });
 
-    let data: any = null;
+    let data: Record<string, unknown> = {};
     const text = await response.text();
     try {
-      data = JSON.parse(text);
+      data = JSON.parse(text) as Record<string, unknown>;
     } catch {
       data = { rawText: text };
     }
 
     if (!response.ok) {
       // NEVER retry /send. Throw immediately.
-      throw mapPaypalError(response.status, data);
+      throw mapPaypalError(response.status, data, this.clientSecret);
     }
 
+    const links = Array.isArray(data.links) ? (data.links as InvoiceLink[]) : [];
     const payerViewUrl =
-      data?.links?.find((l: any) => l.rel === 'payer-view')?.href ||
+      links.find((l) => l.rel === 'payer-view')?.href ||
       `https://www.sandbox.paypal.com/invoice/p/#${invoiceId}`;
 
     return {
@@ -337,7 +397,7 @@ export class PaypalClient {
     let parsedEvent: Record<string, unknown>;
     try {
       const bodyStr = typeof rawBody === 'string' ? rawBody : rawBody.toString('utf8');
-      parsedEvent = JSON.parse(bodyStr);
+      parsedEvent = JSON.parse(bodyStr) as Record<string, unknown>;
     } catch {
       return false;
     }
@@ -366,7 +426,7 @@ export class PaypalClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
 
-      const result = (await response.json()) as any;
+      const result = (await response.json()) as WebhookVerificationResponse;
       return response.ok && result.verification_status === 'SUCCESS';
     } catch {
       return false;
@@ -374,6 +434,9 @@ export class PaypalClient {
   }
 
   private isRetryableError(err: unknown): boolean {
+    if (err instanceof PaypalApiError && err.statusCode >= 500) {
+      return true;
+    }
     if (err instanceof Error) {
       const msg = err.message.toLowerCase();
       return (

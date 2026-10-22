@@ -145,9 +145,30 @@ To test live execution against PayPal Invoicing v2 (sandbox) with real payment a
    ```
    The script creates an L2 case, dispatches it to PayPal sandbox, prints the hosted payment URL, and polls while you pay as the sandbox buyer until the webhook settles the invoice and verifies the cryptographic ledger chain.
 
+## Observed PayPal Sandbox Behavior
+
+### Verified (Empirically Proven by Spike)
+1. **OAuth 2.0 Client Credentials Grant**: `POST /v1/oauth2/token` with `grant_type=client_credentials` returns HTTP 200 with Bearer token, `expires_in` (~31,428s), and required scopes (`https://uri.paypal.com/services/invoicing`, `https://uri.paypal.com/services/applications/webhooks`).
+2. **Draft Invoice Creation Response Shape**: `POST /v2/invoicing/invoices` returns HTTP 201 Created with `{ "rel": "self", "href": "https://api.sandbox.paypal.com/v2/invoicing/invoices/INV2-...", "method": "GET" }`. The invoice ID is parsed from the terminal segment of `href`.
+3. **Send Invoice Response Shape**: `POST /v2/invoicing/invoices/{id}/send` returns HTTP 200 OK with `{ "href": "https://www.sandbox.paypal.com/invoice/p/#INV2-...", "rel": "payer-view", "method": "GET" }`.
+4. **India Cross-Border Invoicing Prohibition (`INR_FOREIGN_CURRENCY_BLOCKED`)**: Sending an invoice to an Indian recipient account returned:
+   - HTTP 406 MEDIA_TYPE_NOT_ACCEPTABLE
+   - issue `INR_FOREIGN_CURRENCY_BLOCKED`
+   - "unable to send invoices to customers within India"
+   - Caused by Reserve Bank of India (RBI) regulations restricting domestic Indian transactions in foreign currency.
+5. **Real Sandbox Buyer Settlement Flow**: Buyer login and payment at the hosted invoice URL transitions status to `PAID` with transaction type `SALE` and status `SUCCESS`.
+6. **Webhook Signature Verification**: `POST /v1/notifications/verify-webhook-signature` returns HTTP 200 `{ "verification_status": "SUCCESS" }` for legitimate `INVOICING.INVOICE.PAID` payloads.
+
+### Unverified Assumptions (Not Observed Live)
+1. **Duplicate Invoice Number Behavior**: Assumption that supplying an existing `detail.invoice_number` triggers HTTP 400 `DUPLICATE_INVOICE_NUMBER`.
+2. **PayPal-Request-Id Behavior**: Assumption that `PayPal-Request-Id` guarantees idempotency on POST retry under network dropouts.
+3. **Webhook Retry Behavior**: Assumption that PayPal retries unacknowledged non-2xx webhooks exponentially over multiple days.
+4. **Subscriptions 404 Capture Hypothesis**: Hypothesis that Step 2's HTTP 404 on capture was solely due to `APPROVAL_PENDING` status.
+
 For deep architectural and security specifications, see:
 - [LEDGER_SPEC.md](docs/LEDGER_SPEC.md) — Tamper-evident hash-chained ledger specification.
 - [POLICY_SPEC.md](docs/POLICY_SPEC.md) — Policy engine rules, autonomy tiers, and concurrency controls.
 - [EXECUTION_SPEC.md](docs/EXECUTION_SPEC.md) — Action tokens, PayPal execution rail, and webhook settlement.
+
 
 

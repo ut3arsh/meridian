@@ -26,16 +26,20 @@ export class PaypalApiError extends Error {
  * Maps raw PayPal API error responses into typed PaypalApiError instances.
  * Guarantees zero credential leakage in error messages and identifies known issue patterns.
  */
-export function mapPaypalError(statusCode: number, errorData: unknown): PaypalApiError {
+export function mapPaypalError(
+  statusCode: number,
+  errorData: unknown,
+  customSecret?: string
+): PaypalApiError {
   let errorName = 'UNKNOWN_ERROR';
   let message = `PayPal API error (HTTP ${statusCode})`;
   let issue: string | undefined;
   let debugId: string | undefined;
 
   if (typeof errorData === 'object' && errorData !== null) {
-    const data = errorData as Record<string, any>;
-    errorName = data.name || data.error || errorName;
-    debugId = data.debug_id;
+    const data = errorData as Record<string, unknown>;
+    errorName = (typeof data.name === 'string' ? data.name : (typeof data.error === 'string' ? data.error : errorName));
+    debugId = typeof data.debug_id === 'string' ? data.debug_id : undefined;
 
     if (data.message && typeof data.message === 'string') {
       message = data.message;
@@ -44,8 +48,8 @@ export function mapPaypalError(statusCode: number, errorData: unknown): PaypalAp
     }
 
     if (Array.isArray(data.details) && data.details.length > 0) {
-      const firstDetail = data.details[0];
-      issue = firstDetail.issue || firstDetail.description;
+      const firstDetail = data.details[0] as Record<string, unknown>;
+      issue = typeof firstDetail.issue === 'string' ? firstDetail.issue : (typeof firstDetail.description === 'string' ? firstDetail.description : undefined);
 
       // Special mapping for Indian recipient foreign currency blockage
       const fullDetailString = JSON.stringify(data.details);
@@ -63,8 +67,8 @@ export function mapPaypalError(statusCode: number, errorData: unknown): PaypalAp
   }
 
   // Redact secrets from message and issue
-  const sanitizedMessage = redactSecrets(message) as string;
-  const sanitizedIssue = issue ? (redactSecrets(issue) as string) : undefined;
+  const sanitizedMessage = redactSecrets(message, customSecret) as string;
+  const sanitizedIssue = issue ? (redactSecrets(issue, customSecret) as string) : undefined;
 
   return new PaypalApiError({
     statusCode,

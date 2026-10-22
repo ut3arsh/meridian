@@ -54,6 +54,12 @@ async function main() {
 
   const resultsTable: TableRow[] = [];
 
+  interface ApiResponse {
+    case?: { id?: string; status?: string };
+    decision?: { reasons?: string[]; wouldHaveBeen?: string };
+    [key: string]: unknown;
+  }
+
   async function postCase(agentKey: string, idempotencyKey: string, body: unknown) {
     const res = await fetch(`${baseUrl}/api/cases`, {
       method: 'POST',
@@ -64,7 +70,7 @@ async function main() {
       },
       body: JSON.stringify(body),
     });
-    const json = (await res.json()) as any;
+    const json = (await res.json()) as ApiResponse;
     return { status: res.status, data: json };
   }
 
@@ -77,7 +83,7 @@ async function main() {
       },
       body: JSON.stringify(body),
     });
-    const json = (await res.json()) as any;
+    const json = (await res.json()) as ApiResponse;
     return { status: res.status, data: json };
   }
 
@@ -321,7 +327,7 @@ async function main() {
     // 10. GET /api/ledger/verify => valid
     {
       const verifyRes = await fetch(`${baseUrl}/api/ledger/verify`);
-      const verifyJson = (await verifyRes.json()) as any;
+      const verifyJson = (await verifyRes.json()) as { valid: boolean; entriesChecked: number; headSequence: number };
       resultsTable.push({
         step: '10',
         requestSummary: 'Cryptographic ledger chain integrity verification',

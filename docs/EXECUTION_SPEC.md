@@ -205,18 +205,47 @@ Every worker tick also inspects cases in `TOKEN_ISSUED` or `EXECUTED` older than
 
 ---
 
-## 6. Observed PayPal Sandbox Behavior & Caveats
+## 6. PayPal Sandbox Behavior: Empirical Evidence & Assumptions
 
-1. **Deterministic Invoice Number Duplication (`MER-<caseIdPrefix>`)**:
-   - PayPal Invoicing v2 enforces uniqueness on `detail.invoice_number` across all non-deleted invoices within a merchant account.
-   - Re-attempting to create a draft with the same invoice number returns HTTP 400 with issue `DUPLICATE_INVOICE_NUMBER`.
-   - This provides merchant-level idempotency preventing duplicate draft creation.
-2. **India Recipient Currency Restriction**:
-   - PayPal accounts registered in India (IN) cannot transact in foreign currencies (e.g. USD) due to RBI cross-border remittance regulations.
-   - Attempting to invoice an Indian recipient with foreign currency returns HTTP 400 with `INR_FOREIGN_CURRENCY_BLOCKED`. Meridian captures and maps this to a typed `PaypalApiError`.
-3. **Payer View URL Construction**:
-   - PayPal Invoicing v2 draft creation response returns the draft invoice ID.
-   - The hosted payment link is structured as `https://www.sandbox.paypal.com/invoice/p/#{invoiceId}`.
-4. **Webhook Delivery Retries**:
-   - PayPal sandbox webhooks retry exponentially if a non-2xx status is returned.
-   - Returning HTTP 200 immediately upon signature verification and row insertion prevents redundant webhook delivery storms.
+### 6.1 VERIFIED (Empirically Proven by the Spike — see `SPIKE_REPORT.md`)
+1. **OAuth 2.0 Client Credentials Grant**:
+   - `POST /v1/oauth2/token` with `grant_type=client_credentials` returns HTTP 200 with a Bearer token, `expires_in` (~31,428s), and required scopes (`https://uri.paypal.com/services/invoicing`, `https://uri.paypal.com/services/applications/webhooks`).
+2. **Draft Invoice Creation Response Shape**:
+   - `POST /v2/invoicing/invoices` returns HTTP 201 Created with `{ "rel": "self", "href": "https://api.sandbox.paypal.com/v2/invoicing/invoices/INV2-...", "method": "GET" }`. Notice that `id` is not returned at top level; the invoice ID must be parsed from the terminal segment of `href`.
+3. **Send Invoice Response Shape**:
+   - `POST /v2/invoicing/invoices/{id}/send` returns HTTP 200 OK with `{ "href": "https://www.sandbox.paypal.com/invoice/p/#INV2-...", "rel": "payer-view", "method": "GET" }`. Status transitions from `DRAFT` to `SENT`.
+4. **India Cross-Border Invoicing Prohibition (`INR_FOREIGN_CURRENCY_BLOCKED`)**:
+   - Attempting to send an invoice to an Indian recipient account (`sb-24rvg53292156@business.example.com`) returned:
+     - Status: `HTTP 406 MEDIA_TYPE_NOT_ACCEPTABLE`
+     - Error name: `MEDIA_TYPE_NOT_ACCEPTABLE`
+     - Field: `invoiceId`
+     - Issue: `INR_FOREIGN_CURRENCY_BLOCKED`
+     - Description: `"We're unable to send invoices to customers within India. You can still send PayPal invoices to international customers outside of India."`
+   - Caused by Reserve Bank of India (RBI) regulations prohibiting domestic Indian processing in foreign currencies.
+5. **Real Sandbox Buyer Settlement Flow**:
+   - Invoicing a US sandbox buyer (`sb-a9y7k53297871@personal.example.com`), having the buyer log in at the hosted payer view URL (`/invoice/p/#INV2-...`) and complete checkout, transitioned the invoice status to `PAID` with transaction type `SALE` and status `SUCCESS`.
+6. **Webhook Signature Verification**:
+   - Live `INVOICING.INVOICE.PAID` webhook event emitted by sandbox and delivered via ngrok tunnel.
+   - Calling `POST /v1/notifications/verify-webhook-signature` with `auth_algo`, `cert_url`, `transmission_id`, `transmission_sig`, `transmission_time`, `webhook_id`, and `webhook_event` returns HTTP 200 with `{ "verification_status": "SUCCESS" }`.
+
+### 6.2 UNVERIFIED ASSUMPTIONS (Not Observed Live in Spike)
+1. **Duplicate Invoice Number Behavior**:
+   - Assumption: Supplying an already-existing `detail.invoice_number` (e.g. `MER-...`) causes PayPal to fail draft creation with HTTP 400 `DUPLICATE_INVOICE_NUMBER`. While documented in PayPal REST API documentation, this was not empirically triggered or tested during the live spike.
+2. **PayPal-Request-Id Idempotency Header Behavior**:
+   - Assumption: Including `PayPal-Request-Id` on POST requests guarantees network-level idempotency and prevents duplicate draft or send operations on network timeouts. Not verified under network failure conditions during the live spike.
+3. **Webhook Retry Cadence & Behavior**:
+   - Assumption: PayPal retries unacknowledged (non-2xx) webhooks exponentially over several days. Not verified live, as the spike webhook listener acknowledged incoming events immediately with HTTP 200.
+4. **Subscriptions Capture 404 Hypothesis**:
+   - In Step 2 of the spike, `POST /v1/billing/subscriptions/{id}/capture` returned HTTP 404 `RESOURCE_NOT_FOUND` (`INVALID_RESOURCE_ID`). The hypothesis that this was solely due to the subscription being in `APPROVAL_PENDING` remains an unverified hypothesis.
+
+---
+
+## 7. Migration Provenance
+
+| Migration File | Description | Production Method |
+|---|---|---|
+| `20261022000000_init_crypto_ledger` | Task 1 baseline schema: `audit_ledger_entries` table and PostgreSQL trigger `prevent_ledger_mutation()` preventing UPDATE/DELETE. | Created via `npx prisma migrate dev --name init_crypto_ledger`. |
+| `20261022120000_add_case_id_to_ledger` | Task 1 follow-up: adds `case_id` UUID column and index to `audit_ledger_entries`. | Created via `npx prisma migrate dev --name add_case_id_to_ledger`. |
+| `20261022140000_task2_policy_engine` | Task 2 policy schema: `clearinghouse_cases`, `agent_policies`, `counterparties`, enums (`CaseStatus`, `AutonomyLevel`, `CounterpartyStatus`), and relations. | Created by updating `prisma/schema.prisma` and running `npx prisma migrate dev --name task2_policy_engine`. Verified via drift check on `meridian_scratch`. |
+| `20261022180000_task3_execution_rail` | Task 3 execution schema: `clearinghouse_cases` (`paypal_invoice_number`, `settlement_txn_id`, `settled_amount`, `settled_at`, `failure_reason`), `action_tokens.payload_hash`, and `webhook_events` table with `WebhookProcessingStatus` enum. | Created by updating `prisma/schema.prisma`, authoring SQL migration reflecting the exact datamodel diff, applying via `npx prisma migrate deploy`, and verifying zero drift with `npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --exit-code`. |
+

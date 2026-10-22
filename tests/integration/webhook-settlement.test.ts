@@ -14,7 +14,7 @@ import { verifyChain } from '../../src/services/ledger.service.js';
 
 describe('Webhook Ingestion, Settlement, and Reconciliation Integration Tests', () => {
   let mockAgent: MockAgent;
-  let originalDispatcher: any;
+  let originalDispatcher: unknown;
   const baseUrl = 'https://api-m.sandbox.paypal.com';
   const app = createApp();
 
@@ -27,10 +27,10 @@ describe('Webhook Ingestion, Settlement, and Reconciliation Integration Tests', 
   });
 
   afterEach(() => {
-    setGlobalDispatcher(originalDispatcher);
+    setGlobalDispatcher(originalDispatcher as Parameters<typeof setGlobalDispatcher>[0]);
   });
 
-  async function createExecutedCase(overrides: Partial<any> = {}) {
+  async function createExecutedCase(overrides: Partial<Parameters<typeof prisma.clearinghouseCase.create>[0]['data']> = {}) {
     const rawKey = `key-${Date.now()}`;
     const apiKeyHash = crypto.createHash('sha256').update(rawKey, 'utf8').digest('hex');
     await prisma.agentPolicy.upsert({

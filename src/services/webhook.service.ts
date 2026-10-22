@@ -46,7 +46,7 @@ export async function recordWebhookEvent(
       },
     });
     return { event, isDuplicate: false };
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       const raced = await prisma.webhookEvent.findUniqueOrThrow({
         where: { paypalEventId },
@@ -55,6 +55,18 @@ export async function recordWebhookEvent(
     }
     throw err;
   }
+}
+
+interface WebhookResourcePayload {
+  id?: string;
+  status?: string;
+  amount?: { currency_code?: string; value?: string };
+  detail?: { invoice_date?: string; metadata?: { paid_amount?: string } };
+  payments?: {
+    paid_amount?: { currency_code?: string; value?: string };
+    transactions?: Array<{ payment_id?: string; payment_date?: string }>;
+  };
+  [key: string]: unknown;
 }
 
 /**
@@ -92,21 +104,23 @@ export async function processWebhookEventsOnce(): Promise<{
   for (const rawEvent of events) {
     const event = {
       id: rawEvent.id,
-      paypalEventId: rawEvent.paypalEventId || (rawEvent as any).paypal_event_id,
-      eventType: rawEvent.eventType || (rawEvent as any).event_type,
-      resourceId: rawEvent.resourceId || (rawEvent as any).resource_id,
+      paypalEventId: rawEvent.paypalEventId,
+      eventType: rawEvent.eventType,
+      resourceId: rawEvent.resourceId,
       payload: rawEvent.payload,
-      processingStatus: rawEvent.processingStatus || (rawEvent as any).processing_status,
-      attempts: rawEvent.attempts ?? (rawEvent as any).attempts ?? 0,
-      lastError: rawEvent.lastError || (rawEvent as any).last_error,
-      receivedAt: rawEvent.receivedAt || (rawEvent as any).received_at,
-      processedAt: rawEvent.processedAt || (rawEvent as any).processed_at,
+      processingStatus: rawEvent.processingStatus,
+      attempts: rawEvent.attempts ?? 0,
+      lastError: rawEvent.lastError,
+      receivedAt: rawEvent.receivedAt,
+      processedAt: rawEvent.processedAt,
     };
 
     try {
       if (event.eventType === 'INVOICING.INVOICE.PAID') {
-        const payloadObj = (event.payload as any) || {};
-        const resource = payloadObj.resource || {};
+        const payloadObj = (typeof event.payload === 'object' && event.payload !== null
+          ? event.payload
+          : {}) as Record<string, unknown>;
+        const resource = (payloadObj.resource as WebhookResourcePayload | undefined) || {};
         const draftInvoiceId = event.resourceId || resource.id;
 
         if (!draftInvoiceId) {
@@ -267,12 +281,13 @@ export async function processWebhookEventsOnce(): Promise<{
         });
         ignored++;
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
       await prisma.webhookEvent.update({
         where: { id: event.id },
         data: {
           processingStatus: 'FAILED',
-          lastError: err.message || String(err),
+          lastError: errorMsg,
           processedAt: new Date(),
         },
       });

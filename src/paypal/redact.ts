@@ -4,12 +4,16 @@ import { env } from '../config/env.js';
  * Recursively redacts secrets, credentials, and access tokens from strings and objects.
  */
 export function redactSecrets(obj: unknown, customSecret?: string): unknown {
-  const secret = customSecret || env.PAYPAL_CLIENT_SECRET;
+  const secrets = [customSecret, env.PAYPAL_CLIENT_SECRET].filter(
+    (s): s is string => typeof s === 'string' && s.length > 5
+  );
 
   if (typeof obj === 'string') {
     let sanitized = obj;
-    if (secret && secret.length > 5 && sanitized.includes(secret)) {
-      sanitized = sanitized.replaceAll(secret, '[REDACTED_CLIENT_SECRET]');
+    for (const secret of secrets) {
+      if (sanitized.includes(secret)) {
+        sanitized = sanitized.replaceAll(secret, '[REDACTED_CLIENT_SECRET]');
+      }
     }
     // Redact Bearer and Basic auth headers
     sanitized = sanitized.replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED_ACCESS_TOKEN]');

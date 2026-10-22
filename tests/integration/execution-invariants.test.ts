@@ -11,8 +11,12 @@ import { ActionTokenError } from '../../src/tokens/token-types.js';
 
 describe('Execution Invariants & Token Replay Auditing', () => {
   let mockAgent: MockAgent;
-  let originalDispatcher: any;
+  let originalDispatcher: unknown;
   const baseUrl = 'https://api-m.sandbox.paypal.com';
+
+  function setDispatchEnabled(enabled: boolean) {
+    (env as unknown as { PAYPAL_DISPATCH_ENABLED: boolean }).PAYPAL_DISPATCH_ENABLED = enabled;
+  }
 
   beforeEach(async () => {
     await truncateTables();
@@ -20,12 +24,12 @@ describe('Execution Invariants & Token Replay Auditing', () => {
     mockAgent = new MockAgent();
     mockAgent.disableNetConnect();
     setGlobalDispatcher(mockAgent);
-    (env as any).PAYPAL_DISPATCH_ENABLED = true;
+    setDispatchEnabled(true);
   });
 
   afterEach(() => {
-    setGlobalDispatcher(originalDispatcher);
-    (env as any).PAYPAL_DISPATCH_ENABLED = false;
+    setGlobalDispatcher(originalDispatcher as Parameters<typeof setGlobalDispatcher>[0]);
+    setDispatchEnabled(false);
   });
 
   async function createClearedCase(amount: string = '50.00', idPrefix: string = 'inv') {
@@ -141,7 +145,7 @@ describe('Execution Invariants & Token Replay Auditing', () => {
       where: { caseId: caseRow2.id, actionType: 'TOKEN_REJECTED' },
     });
     expect(rejectedEntry).not.toBeNull();
-    const payload = (rejectedEntry!.payloadJson as any) || JSON.parse(rejectedEntry!.payloadCanonical);
+    const payload = (rejectedEntry!.payloadJson as Record<string, unknown>) || (JSON.parse(rejectedEntry!.payloadCanonical) as Record<string, unknown>);
     expect(payload.reason).toBe('TOKEN_REPLAYED');
 
     // Verify ledger chain validity

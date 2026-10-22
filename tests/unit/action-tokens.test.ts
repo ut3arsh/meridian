@@ -17,7 +17,7 @@ describe('Action Tokens Unit and Security Tests', () => {
     await truncateTables();
   });
 
-  async function createClearedCase(overrides: Partial<any> = {}) {
+  async function createClearedCase(overrides: Partial<Parameters<typeof prisma.clearinghouseCase.create>[0]['data']> = {}) {
     const unique = `test-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     return prisma.clearinghouseCase.create({
       data: {
@@ -76,7 +76,7 @@ describe('Action Tokens Unit and Security Tests', () => {
       where: { caseId: caseRow.id, actionType: 'TOKEN_ISSUED' },
     });
     expect(ledgerEntry).not.toBeNull();
-    expect((ledgerEntry?.payloadJson as any).tokenHash).toBe(tokenHash);
+    expect((ledgerEntry?.payloadJson as Record<string, unknown>).tokenHash).toBe(tokenHash);
   });
 
   it('successfully verifies and atomically consumes a token, producing an ExecutionGrant', async () => {
@@ -117,7 +117,7 @@ describe('Action Tokens Unit and Security Tests', () => {
       where: { actionType: 'TOKEN_REJECTED' },
     });
     expect(rejectionEntry).not.toBeNull();
-    expect((rejectionEntry?.payloadJson as any).reason).toBe('INVALID_SIGNATURE');
+    expect((rejectionEntry?.payloadJson as Record<string, unknown>).reason).toBe('INVALID_SIGNATURE');
   });
 
   it('tampered payload (amount altered): rejects token because HMAC signature fails', async () => {
@@ -151,7 +151,7 @@ describe('Action Tokens Unit and Security Tests', () => {
     const rejectionEntry = await prisma.auditLedgerEntry.findFirst({
       where: { actionType: 'TOKEN_REJECTED' },
     });
-    expect((rejectionEntry?.payloadJson as any).reason).toBe('BOUND_PAYLOAD_MISMATCH');
+    expect((rejectionEntry?.payloadJson as Record<string, unknown>).reason).toBe('BOUND_PAYLOAD_MISMATCH');
   });
 
   it('expired token: rejects expired token and appends TOKEN_REJECTED', async () => {
@@ -164,7 +164,7 @@ describe('Action Tokens Unit and Security Tests', () => {
     const rejectionEntry = await prisma.auditLedgerEntry.findFirst({
       where: { actionType: 'TOKEN_REJECTED' },
     });
-    expect((rejectionEntry?.payloadJson as any).reason).toBe('TOKEN_EXPIRED');
+    expect((rejectionEntry?.payloadJson as Record<string, unknown>).reason).toBe('TOKEN_EXPIRED');
   });
 
   it('single-use replay prevention: consuming the same token twice rejects second attempt', async () => {

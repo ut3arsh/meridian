@@ -30,18 +30,19 @@ webhookRouter.post(
       return;
     }
 
-    let eventPayload: any;
+    let eventPayload: Record<string, unknown>;
     try {
       const bodyStr = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody);
-      eventPayload = JSON.parse(bodyStr);
+      eventPayload = JSON.parse(bodyStr) as Record<string, unknown>;
     } catch {
       res.status(400).json({ error: 'Invalid JSON payload' });
       return;
     }
 
-    const paypalEventId = eventPayload.id;
-    const eventType = eventPayload.event_type || 'UNKNOWN';
-    const resourceId = eventPayload.resource?.id || null;
+    const paypalEventId = typeof eventPayload.id === 'string' ? eventPayload.id : null;
+    const eventType = typeof eventPayload.event_type === 'string' ? eventPayload.event_type : 'UNKNOWN';
+    const resourceObj = eventPayload.resource as Record<string, unknown> | undefined;
+    const resourceId = typeof resourceObj?.id === 'string' ? resourceObj.id : null;
 
     if (!paypalEventId) {
       res.status(400).json({ error: 'Missing PayPal event id' });

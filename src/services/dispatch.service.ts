@@ -70,8 +70,8 @@ export async function dispatchCase(
     let draftResult: { id: string; invoiceNumber: string; raw: unknown };
     try {
       draftResult = await client.createDraftInvoice(initialCase);
-    } catch (err: any) {
-      const errorMsg = err instanceof PaypalApiError ? err.message : String(err);
+    } catch (err: unknown) {
+      const errorMsg = err instanceof PaypalApiError ? err.message : (err instanceof Error ? err.message : String(err));
       return {
         dispatched: false,
         status: 'CLEARED',
@@ -126,12 +126,13 @@ export async function dispatchCase(
   let verifiedInvoice;
   try {
     verifiedInvoice = await client.getInvoice(draftInvoiceId);
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : String(err);
     return {
       dispatched: false,
       status: 'CLEARED',
       draftInvoiceId,
-      error: `Failed to read back invoice draft: ${err.message}`,
+      error: `Failed to read back invoice draft: ${errorMsg}`,
     };
   }
 
@@ -259,10 +260,10 @@ export async function dispatchCase(
       draftInvoiceId,
       paypalInvoiceNumber,
     };
-  } catch (sendErr: any) {
+  } catch (sendErr: unknown) {
     // Send failed or timed out: transition TOKEN_ISSUED -> FAILED and append SEND_FAILED
     const errorName = sendErr instanceof PaypalApiError ? sendErr.errorName || 'SEND_ERROR' : 'NETWORK_ERROR';
-    const issue = sendErr instanceof PaypalApiError ? sendErr.issue || sendErr.message : String(sendErr);
+    const issue = sendErr instanceof PaypalApiError ? sendErr.issue || sendErr.message : (sendErr instanceof Error ? sendErr.message : String(sendErr));
 
     await prisma.$transaction(
       async (tx) => {

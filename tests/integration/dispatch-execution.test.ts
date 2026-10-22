@@ -10,8 +10,12 @@ import { PaypalClient } from '../../src/paypal/paypal-client.js';
 
 describe('Dispatch Execution Integration Tests', () => {
   let mockAgent: MockAgent;
-  let originalDispatcher: any;
+  let originalDispatcher: unknown;
   const baseUrl = 'https://api-m.sandbox.paypal.com';
+
+  function setDispatchEnabled(enabled: boolean) {
+    (env as unknown as { PAYPAL_DISPATCH_ENABLED: boolean }).PAYPAL_DISPATCH_ENABLED = enabled;
+  }
 
   beforeEach(async () => {
     await truncateTables();
@@ -22,7 +26,7 @@ describe('Dispatch Execution Integration Tests', () => {
   });
 
   afterEach(() => {
-    setGlobalDispatcher(originalDispatcher);
+    setGlobalDispatcher(originalDispatcher as Parameters<typeof setGlobalDispatcher>[0]);
   });
 
   async function seedAgentAndCounterparty() {
@@ -50,7 +54,7 @@ describe('Dispatch Execution Integration Tests', () => {
     return { agent, counterparty };
   }
 
-  async function createClearedCase(overrides: Partial<any> = {}) {
+  async function createClearedCase(overrides: Partial<Parameters<typeof prisma.clearinghouseCase.create>[0]['data']> = {}) {
     await seedAgentAndCounterparty();
     const unique = `case-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     return prisma.clearinghouseCase.create({
@@ -71,7 +75,7 @@ describe('Dispatch Execution Integration Tests', () => {
   }
 
   it('happy path: L2 case => CLEARED => dispatch => draft created, read-back verified, token minted/consumed, send called => EXECUTED', async () => {
-    (env as any).PAYPAL_DISPATCH_ENABLED = true;
+    setDispatchEnabled(true);
 
     const caseRow = await createClearedCase();
     const invoiceId = 'INV2-MOCK-HAPPY-123';
@@ -150,7 +154,7 @@ describe('Dispatch Execution Integration Tests', () => {
   });
 
   it('draft read-back mismatch: mock returns different amount => FAILED DRAFT_MISMATCH, /send never called', async () => {
-    (env as any).PAYPAL_DISPATCH_ENABLED = true;
+    setDispatchEnabled(true);
 
     const caseRow = await createClearedCase();
     const invoiceId = 'INV2-MOCK-MISMATCH-456';
@@ -202,7 +206,7 @@ describe('Dispatch Execution Integration Tests', () => {
   });
 
   it('send failure => FAILED; token stays consumed; no retry', async () => {
-    (env as any).PAYPAL_DISPATCH_ENABLED = true;
+    setDispatchEnabled(true);
 
     const caseRow = await createClearedCase();
     const invoiceId = 'INV2-MOCK-SEND-FAIL-789';
@@ -257,7 +261,7 @@ describe('Dispatch Execution Integration Tests', () => {
   });
 
   it('crash simulation: draft created, process dies before token step; re-dispatch resumes without creating second draft', async () => {
-    (env as any).PAYPAL_DISPATCH_ENABLED = true;
+    setDispatchEnabled(true);
 
     const existingDraftId = 'INV2-EXISTING-DRAFT-111';
     const caseRow = await createClearedCase({
@@ -302,7 +306,7 @@ describe('Dispatch Execution Integration Tests', () => {
   });
 
   it('PAYPAL_DISPATCH_ENABLED=false => cases stay CLEARED and PayPal is never called', async () => {
-    (env as any).PAYPAL_DISPATCH_ENABLED = false;
+    setDispatchEnabled(false);
 
     const caseRow = await createClearedCase();
 
@@ -317,7 +321,7 @@ describe('Dispatch Execution Integration Tests', () => {
   });
 
   it('two concurrent dispatchCase calls for the same case => exactly one send', async () => {
-    (env as any).PAYPAL_DISPATCH_ENABLED = true;
+    setDispatchEnabled(true);
 
     const caseRow = await createClearedCase();
     const invoiceId = 'INV2-RACE-CONCURRENT';
