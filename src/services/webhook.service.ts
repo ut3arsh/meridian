@@ -71,14 +71,38 @@ export async function processWebhookEventsOnce(): Promise<{
 
   // Process up to 20 oldest RECEIVED events
   const events = await prisma.$queryRaw<Array<WebhookEvent>>`
-    SELECT * FROM webhook_events
+    SELECT
+      id,
+      paypal_event_id AS "paypalEventId",
+      event_type AS "eventType",
+      resource_id AS "resourceId",
+      payload,
+      processing_status AS "processingStatus",
+      attempts,
+      last_error AS "lastError",
+      received_at AS "receivedAt",
+      processed_at AS "processedAt"
+    FROM webhook_events
     WHERE processing_status = 'RECEIVED'
     ORDER BY received_at ASC
     LIMIT 20
     FOR UPDATE SKIP LOCKED;
   `;
 
-  for (const event of events) {
+  for (const rawEvent of events) {
+    const event = {
+      id: rawEvent.id,
+      paypalEventId: rawEvent.paypalEventId || (rawEvent as any).paypal_event_id,
+      eventType: rawEvent.eventType || (rawEvent as any).event_type,
+      resourceId: rawEvent.resourceId || (rawEvent as any).resource_id,
+      payload: rawEvent.payload,
+      processingStatus: rawEvent.processingStatus || (rawEvent as any).processing_status,
+      attempts: rawEvent.attempts ?? (rawEvent as any).attempts ?? 0,
+      lastError: rawEvent.lastError || (rawEvent as any).last_error,
+      receivedAt: rawEvent.receivedAt || (rawEvent as any).received_at,
+      processedAt: rawEvent.processedAt || (rawEvent as any).processed_at,
+    };
+
     try {
       if (event.eventType === 'INVOICING.INVOICE.PAID') {
         const payloadObj = (event.payload as any) || {};
