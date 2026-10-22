@@ -7,7 +7,7 @@ import { env } from '../../src/config/env.js';
 import { dispatchCase } from '../../src/services/dispatch.service.js';
 import { verifyChain } from '../../src/services/ledger.service.js';
 import { verifyAndConsumeToken } from '../../src/tokens/token-service.js';
-import { TokenError } from '../../src/tokens/token-types.js';
+import { ActionTokenError } from '../../src/tokens/token-types.js';
 
 describe('Execution Invariants & Token Replay Auditing', () => {
   let mockAgent: MockAgent;
@@ -133,8 +133,8 @@ describe('Execution Invariants & Token Replay Auditing', () => {
     const grant = await verifyAndConsumeToken(tokenString2);
     expect(grant).toBeDefined();
 
-    // Second consumption MUST fail with TokenError
-    await expect(verifyAndConsumeToken(tokenString2)).rejects.toThrow(TokenError);
+    // Second consumption MUST fail with ActionTokenError
+    await expect(verifyAndConsumeToken(tokenString2)).rejects.toThrow(ActionTokenError);
 
     // Verify ledger contains TOKEN_REJECTED
     const rejectedEntry = await prisma.auditLedgerEntry.findFirst({
@@ -231,7 +231,7 @@ describe('Execution Invariants & Token Replay Auditing', () => {
         where: { caseId: issued.caseId, actionType: 'TOKEN_CONSUMED' },
       });
       const caseRow = await prisma.clearinghouseCase.findUniqueOrThrow({
-        where: { id: issued.caseId },
+        where: { id: issued.caseId! },
       });
 
       // Burn-before-send: each issued token had a matching TOKEN_CONSUMED
