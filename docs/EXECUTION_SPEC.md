@@ -1,0 +1,222 @@
+# Meridian Execution Adapter, Action Tokens & Webhook Settlement Specification
+
+## 1. Overview & Lifecycle Sequence
+
+Meridian safely transitions policy-cleared cases through financial execution and settlement on the PayPal network without exposing credentials to untrusted AI agents.
+
+The core execution path is:
+$$\text{CLEARED} \longrightarrow \text{TOKEN\_ISSUED} \longrightarrow \text{EXECUTED} \longrightarrow \text{SETTLED}$$
+
+### 1.1 Complete Lifecycle Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Agent as Autonomous Agent
+    participant API as Meridian API
+    participant Dispatch as Dispatch Service
+    participant DB as Meridian Database
+    participant Ledger as Audit Ledger
+    participant Token as Token Service (Private)
+    participant PayPal as PayPal Invoicing v2
+    participant Webhook as Webhook Ingest / Worker
+    actor Buyer as Payer / Buyer
+
+    Note over Agent,API: Phase 1: Clearance
+    Agent->>API: POST /api/cases (Idempotency-Key, Agent-Key)
+    API->>DB: Policy check & Case creation (short tx)
+    DB-->>API: Case CLEARED
+    API-->>Agent: 201 Created (status: CLEARED)
+
+    Note over Dispatch,PayPal: Phase 2: Execution Rail (Out-of-Tx Pattern)
+    API-)Dispatch: Trigger dispatchCase(caseId) async
+    Dispatch->>PayPal: POST /v2/invoicing/invoices (Create Draft)
+    PayPal-->>Dispatch: Draft created (id: INV2-..., invoice_number: MER-...)
+    Dispatch->>DB: Store draftInvoiceId & paypalInvoiceNumber (short tx)
+    Dispatch->>Ledger: Append DRAFT_CREATED
+
+    Dispatch->>PayPal: GET /v2/invoicing/invoices/{id} (Read-back verification)
+    PayPal-->>Dispatch: Draft representation
+    Note over Dispatch: Verify recipient, currency, line items, total amount
+
+    Dispatch->>Token: mintActionToken(tx, caseRow)
+    Token->>DB: Insert action_tokens (tokenHash, payloadHash)
+    Token->>DB: Transition CLEARED -> TOKEN_ISSUED
+    Token->>Ledger: Append TOKEN_ISSUED
+    Token-->>Dispatch: In-memory Token String
+
+    Dispatch->>Token: verifyAndConsumeToken(tokenString)
+    Note over Token: HMAC verify, timingSafeEqual, verify case state
+    Token->>DB: Atomic Burn: UPDATE action_tokens SET consumed=true WHERE consumed=false
+    Token->>Ledger: Append TOKEN_CONSUMED
+    Token-->>Dispatch: Module-Private ExecutionGrant
+
+    Dispatch->>PayPal: POST /v2/invoicing/invoices/{id}/send (ExecutionGrant)
+    PayPal-->>Dispatch: 200 OK (payer-view URL)
+    Dispatch->>DB: Transition TOKEN_ISSUED -> EXECUTED (short tx)
+    Dispatch->>Ledger: Append INVOICE_SENT
+
+    Note over Buyer,Webhook: Phase 3: Payer Payment & Webhook Settlement
+    Buyer->>PayPal: Views hosted invoice & pays
+    PayPal->>Webhook: POST /api/webhooks/paypal (RAW bytes + signature headers)
+    Webhook->>PayPal: POST /v1/notifications/verify-webhook-signature
+    PayPal-->>Webhook: SUCCESS
+    Webhook->>DB: Insert webhook_events (RECEIVED, deduplicated by paypalEventId)
+    Webhook-->>PayPal: 200 OK
+
+    Note over Webhook,Ledger: Phase 4: Async Settlement & Reconciliation Worker
+    loop Webhook Worker Tick (every 15s)
+        Webhook->>DB: SELECT ... FOR UPDATE SKIP LOCKED
+        Webhook->>DB: Transition EXECUTED -> SETTLED
+        Webhook->>Ledger: Append SETTLED
+        Webhook->>DB: Mark webhook_events PROCESSED
+    end
+```
+
+---
+
+## 2. Product Rules & Architectural Invariants
+
+### 2.1 Credential Isolation
+Autonomous agents **never** receive, hold, or inspect PayPal credentials. Only Meridian's server-side execution adapter communicates with PayPal using credentials loaded securely from environment variables.
+
+### 2.2 Short DB Transactions (No Network Calls Inside Lock-Holding Transactions)
+Database transactions must remain short, discrete units of work:
+$$\text{Short DB Transaction} \longrightarrow \text{Commit} \longrightarrow \text{Outbound Network Call} \longrightarrow \text{Short DB Transaction}$$
+
+Advisory locks (`pg_advisory_xact_lock`) are ordered strictly:
+1. Agent namespace (`1001`, `hashtext(agentId)`)
+2. Counterparty namespace (`1002`, `hashtext(recipientEmail)`)
+3. Ledger sequence advisory lock (in `appendEntry`)
+
+**Rule**: Outbound PayPal HTTP requests are **never** invoked inside a database transaction holding locks. Violating this rule risks database connection pool exhaustion and cascading deadlocks under network latency or PayPal downtime.
+
+### 2.3 Branded `ExecutionGrant` Pattern
+The PayPal execution client can only call `POST /v2/invoicing/invoices/{id}/send` with an opaque `ExecutionGrant`.
+- Enforced at compile-time: `ExecutionGrant` is a TypeScript branded type (`export type ExecutionGrant = string & { readonly [__brand]: 'ExecutionGrant' }`).
+- The constructor `createExecutionGrant()` is module-private to `src/tokens/` and is never exported.
+- `PaypalClient.sendInvoice(invoiceId, grant)` strictly requires `ExecutionGrant` as its second parameter.
+- Attempting to pass a raw string, forged grant, or empty token fails compilation (`@ts-expect-error`).
+
+### 2.4 Burn-Before-Send (At-Most-Once Semantics)
+Financial networks require at-most-once execution to prevent duplicate charges or accidental multiple invoice dispatches.
+- The action token is atomically consumed in the database **before** `POST /send` is dispatched:
+  ```sql
+  UPDATE action_tokens
+  SET consumed = true, consumed_at = NOW()
+  WHERE token_hash = $1 AND consumed = false AND expires_at > NOW()
+  RETURNING id;
+  ```
+- If the `/send` HTTP request subsequently fails, times out, or returns a 5xx error, the case transitions to `FAILED` and the action token remains consumed.
+- The token cannot be replayed. Retrying requires creating a new case and undergoing complete policy clearance.
+
+### 2.5 Draft Read-Back Verification
+Before issuing a token or dispatching an invoice, the execution adapter reads back the draft invoice from PayPal (`GET /v2/invoicing/invoices/{id}`) and validates every cleared parameter:
+- Invoice status must equal `DRAFT`.
+- Currency must match case `currency`.
+- Recipient email must match case `recipientEmail` (case-insensitively).
+- Line items (count, item names, quantities, unit amounts) must match case `lineItems`.
+- Invoice total amount must equal case `requestedAmount`.
+
+If any discrepancy is detected, the case is marked `FAILED` with reason `DRAFT_MISMATCH`, an audit entry `DRAFT_MISMATCH` is appended to the ledger with a field-level diff, and `/send` is never called.
+
+---
+
+## 3. Action Tokens (`src/tokens/`)
+
+### 3.1 Bound Payload
+The canonical token payload binds all policy-cleared parameters:
+```json
+{
+  "amount": "50.00",
+  "caseId": "550e8400-e29b-41d4-a716-446655440000",
+  "currency": "USD",
+  "draftInvoiceId": "INV2-ABC1-2345-6789",
+  "expiresAt": "2026-10-23T12:05:00.000Z",
+  "recipientEmail": "client@example.com"
+}
+```
+
+The payload is deterministically serialized using RFC-8785 JSON canonicalization (`fast-json-stable-stringify`).
+
+### 3.2 Token Format & Verification
+- **Token String**:
+  $$\text{tokenString} = \text{base64url}(\text{canonicalPayload}) + \text{"."} + \text{base64url}(\text{HMAC\_SHA256}(\text{ACTION\_TOKEN\_SECRET}, \text{canonicalPayload}))$$
+- **Storage**: Plaintext tokens exist in ephemeral memory only. The database stores:
+  - `token_hash = sha256(tokenString)` (unique index)
+  - `payload_hash = sha256(canonicalPayload)`
+- **Verification Steps**:
+  1. Split token string on `.`.
+  2. Recompute HMAC and compare with constant-time equality (`crypto.timingSafeEqual`).
+  3. Parse payload and verify `expiresAt > new Date()`.
+  4. Query database for case; verify case status is `TOKEN_ISSUED` and every bound field matches database row.
+  5. Atomic consume inside transaction (`UPDATE ... WHERE consumed = false AND expires_at > NOW()`). Zero rows returned indicates replay or expiration.
+  6. Append `TOKEN_CONSUMED` to audit ledger.
+  7. Return branded `ExecutionGrant`.
+- **Rejection Auditing**: Any verification failure appends a `TOKEN_REJECTED` ledger entry with reason code outside of any aborted transaction.
+
+---
+
+## 4. Webhook Ingestion, Settlement & Reconciliation
+
+### 4.1 Webhook Ingestion (`POST /api/webhooks/paypal`)
+- Mounted with `express.raw({ type: '*/*', limit: '2mb' })` before `express.json()` to retain exact raw byte buffer for signature verification.
+- Verified against PayPal's `/v1/notifications/verify-webhook-signature` using transmission headers (`PAYPAL-AUTH-ALGO`, `PAYPAL-TRANSMISSION-ID`, `PAYPAL-CERT-URL`, `PAYPAL-TRANSMISSION-SIG`, `PAYPAL-TRANSMISSION-TIME`) and configured `PAYPAL_WEBHOOK_ID`.
+- Invalid signature $\Rightarrow$ HTTP 400, no database rows created.
+- Valid signature $\Rightarrow$ insert into `webhook_events` with status `RECEIVED`. Deduplication via unique constraint on `paypal_event_id` returns 200 without duplicate processing.
+
+### 4.2 Webhook Worker Settlement
+The background worker executes every `WEBHOOK_WORKER_INTERVAL_MS` (default 15s):
+1. Selects up to 20 oldest `RECEIVED` events using `SELECT ... FOR UPDATE SKIP LOCKED`.
+2. For `INVOICING.INVOICE.PAID` events:
+   - Matches case by `draftInvoiceId = resource.id`.
+   - Validates that case status is `EXECUTED`.
+   - Checks that paid amount and currency match the case.
+   - Transitions case `EXECUTED -> SETTLED`.
+   - Stores `settlementTxnId`, `settledAmount`, `settledAt`.
+   - Appends `SETTLED` entry to audit ledger.
+   - Marks webhook event `PROCESSED`.
+3. Discrepancies:
+   - **Amount Mismatch**: Appends `SETTLEMENT_MISMATCH` to ledger, leaves case `EXECUTED`, marks event `FAILED`.
+   - **Unknown Invoice**: Marks event `IGNORED`.
+   - **Race Condition (`PAID` arriving before `EXECUTED`)**: Event remains `RECEIVED` and increments attempts counter. If attempts exceed 20, marks event `FAILED`.
+
+### 4.3 Monotonic Forward-Only Reconciliation
+Every worker tick also inspects cases in `TOKEN_ISSUED` or `EXECUTED` older than 2 minutes:
+- Calls PayPal `getInvoice(draftInvoiceId)`.
+- If PayPal reports status `SENT` while database is `TOKEN_ISSUED` $\Rightarrow$ advances case to `EXECUTED`.
+- If PayPal reports status `PAID` while database is `EXECUTED` $\Rightarrow$ advances case to `SETTLED`.
+- Transitions are strictly forward-moving and append `RECONCILED` to the audit ledger.
+
+---
+
+## 5. Threat Model & Security Controls
+
+| Threat Vector | Attack Scenario | Mitigation & Countermeasure |
+|---|---|---|
+| **Forged Action Token** | Attacker crafts token string with modified payload or arbitrary grant | HMAC-SHA256 signature verified with constant-time equality (`timingSafeEqual`) using server-held `ACTION_TOKEN_SECRET`. Invalid signature immediately rejected with `TOKEN_REJECTED` ledger entry. |
+| **Replayed Action Token** | Attacker intercepts or re-submits a previously consumed token | Token hash is atomically burned (`UPDATE action_tokens SET consumed = true WHERE consumed = false`). Second consumption returns 0 rows, throws `TokenError('TOKEN_REPLAYED')`, and appends `TOKEN_REJECTED`. |
+| **Amount Tampering Post-Clearance** | Database or network modified after clearance to elevate payout | Read-back verification queries PayPal API for draft and matches against database case. Action token payload binds exact amount and currency; verification validates equality against database row before grant generation. |
+| **Duplicate Webhook Delivery** | PayPal delivers identical webhook event multiple times | Database enforces `UNIQUE(paypal_event_id)`. Subsequent deliveries are recognized as duplicates and acknowledged with HTTP 200 `{ duplicate: true }` without re-processing. |
+| **Spoofed Webhook** | Attacker sends fake `INVOICING.INVOICE.PAID` payload to `/api/webhooks/paypal` | Webhook body bytes and transmission headers are verified via PayPal's public key endpoint before any event is saved to the database. Fake signatures return HTTP 400. |
+| **Direct Agent PayPal Access** | Compromised agent attempts to call PayPal directly | Agents hold no PayPal client ID or secret. PayPal API credentials exist exclusively in server environment variables. Adapter only communicates with PayPal. |
+| **Deadlock via Lock Exhaustion** | Long PayPal API latency blocks database transactions | Out-of-transaction network call pattern: DB transaction commits before PayPal call. Lock order: agent $\to$ counterparty $\to$ ledger. No locks held across HTTP boundaries. |
+| **Systemic Limits & Trust Boundary** | Server process itself is fully compromised | The Meridian process holds `ACTION_TOKEN_SECRET` and PayPal credentials in memory. If the host OS is compromised, memory inspection can access secrets. Mitigated by defense-in-depth: minimal container footprint, append-only ledger trigger preventing history rewrites. |
+
+---
+
+## 6. Observed PayPal Sandbox Behavior & Caveats
+
+1. **Deterministic Invoice Number Duplication (`MER-<caseIdPrefix>`)**:
+   - PayPal Invoicing v2 enforces uniqueness on `detail.invoice_number` across all non-deleted invoices within a merchant account.
+   - Re-attempting to create a draft with the same invoice number returns HTTP 400 with issue `DUPLICATE_INVOICE_NUMBER`.
+   - This provides merchant-level idempotency preventing duplicate draft creation.
+2. **India Recipient Currency Restriction**:
+   - PayPal accounts registered in India (IN) cannot transact in foreign currencies (e.g. USD) due to RBI cross-border remittance regulations.
+   - Attempting to invoice an Indian recipient with foreign currency returns HTTP 400 with `INR_FOREIGN_CURRENCY_BLOCKED`. Meridian captures and maps this to a typed `PaypalApiError`.
+3. **Payer View URL Construction**:
+   - PayPal Invoicing v2 draft creation response returns the draft invoice ID.
+   - The hosted payment link is structured as `https://www.sandbox.paypal.com/invoice/p/#{invoiceId}`.
+4. **Webhook Delivery Retries**:
+   - PayPal sandbox webhooks retry exponentially if a non-2xx status is returned.
+   - Returning HTTP 200 immediately upon signature verification and row insertion prevents redundant webhook delivery storms.

@@ -101,6 +101,7 @@ The walkthrough executes 10 representative scenarios:
 - `GET /api/cases/:id`: Retrieve full case details and policy decision trace.
 - `POST /api/cases/:id/approve`: Approve an escalated case (re-evaluates hard rules against current DB state).
 - `POST /api/cases/:id/reject`: Reject an escalated case (`HUMAN_REJECTED`).
+- `POST /api/cases/:id/dispatch`: Manually trigger or retry dispatch for a `CLEARED` case to PayPal.
 - `GET /api/counterparties`: List all counterparties.
 - `POST /api/counterparties`: Register a new counterparty.
 - `PATCH /api/counterparties/:id`: Update counterparty status (`ACTIVE` / `BLOCKED`), name, or `hasActiveDispute`.
@@ -108,7 +109,8 @@ The walkthrough executes 10 representative scenarios:
 - `PATCH /api/agents/:agentId`: Update agent autonomy level (`L0_OBSERVE`, `L1_ASSIST`, `L2_BOUNDED`) or `isActive`.
 - `GET /api/policy`: View active policy version and frozen configuration.
 
-### Public & Ledger Endpoints
+### Webhook & Public Endpoints
+- `POST /api/webhooks/paypal`: Ingestion endpoint for PayPal Invoicing webhooks (signature verified with raw byte payload; deduplicated via `paypal_event_id`).
 - `GET /api/health`: Service health check.
 - `GET /api/ledger/entries`: Retrieve hash-chained ledger entries with cursor pagination.
 - `GET /api/ledger/verify`: Cryptographically verify the tamper-evident hash chain from genesis to tail.
@@ -124,5 +126,28 @@ Run TypeScript type checking:
 ```bash
 npm run typecheck
 ```
+
+## PayPal Sandbox Live E2E Verification
+
+To test live execution against PayPal Invoicing v2 (sandbox) with real payment and webhook settlement:
+
+1. **Start ngrok tunnel** (in a separate terminal):
+   ```bash
+   ngrok http 3000
+   ```
+2. **Register Webhook in PayPal Developer Dashboard**:
+   - URL: `https://<your-ngrok-domain>/api/webhooks/paypal`
+   - Event: `Invoice paid` (`INVOICING.INVOICE.PAID`)
+   - Add the resulting Webhook ID to `.env`: `PAYPAL_WEBHOOK_ID=<webhook-id>`
+3. **Run the interactive E2E sandbox script**:
+   ```bash
+   npm run e2e:sandbox
+   ```
+   The script creates an L2 case, dispatches it to PayPal sandbox, prints the hosted payment URL, and polls while you pay as the sandbox buyer until the webhook settles the invoice and verifies the cryptographic ledger chain.
+
+For deep architectural and security specifications, see:
+- [LEDGER_SPEC.md](docs/LEDGER_SPEC.md) — Tamper-evident hash-chained ledger specification.
+- [POLICY_SPEC.md](docs/POLICY_SPEC.md) — Policy engine rules, autonomy tiers, and concurrency controls.
+- [EXECUTION_SPEC.md](docs/EXECUTION_SPEC.md) — Action tokens, PayPal execution rail, and webhook settlement.
 
 
