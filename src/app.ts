@@ -5,10 +5,14 @@ import { caseRouter } from './routes/case.routes.js';
 import { counterpartyRouter } from './routes/counterparty.routes.js';
 import { agentRouter } from './routes/agent.routes.js';
 import { policyRouter } from './routes/policy.routes.js';
+import { webhookRouter } from './routes/webhook.routes.js';
 import { errorHandler } from './middleware/error-handler.js';
 
 export function createApp(): Express {
   const app = express();
+
+  // Mount webhook router BEFORE express.json() to capture raw request buffer
+  app.use('/api/webhooks', webhookRouter);
 
   app.use(express.json());
 

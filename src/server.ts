@@ -1,11 +1,13 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './db/prisma.js';
+import { startWebhookWorker, stopWebhookWorker } from './services/webhook.service.js';
 
 const app = createApp();
 
 const server = app.listen(env.PORT, () => {
   console.log(`🚀 Meridian server running on http://localhost:${env.PORT} in ${env.NODE_ENV} mode`);
+  startWebhookWorker();
 });
 
 let isShuttingDown = false;
@@ -16,6 +18,7 @@ async function shutdown(signal: string) {
   }
   isShuttingDown = true;
   console.log(`\nReceived ${signal}. Gracefully shutting down...`);
+  stopWebhookWorker();
 
   server.close(async () => {
     try {

@@ -12,6 +12,7 @@ import {
   getCaseById,
   listCases,
 } from '../services/case.service.js';
+import { dispatchCase } from '../services/dispatch.service.js';
 import { BadRequestError, UnauthorizedError } from '../lib/errors.js';
 
 export const caseRouter = Router();
@@ -218,3 +219,20 @@ caseRouter.post(
     }
   }
 );
+
+// 6. Admin: POST /api/cases/:id/dispatch
+caseRouter.post(
+  '/:id/dispatch',
+  adminAuthMiddleware,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id as string;
+      const dispatchResult = await dispatchCase(id);
+      const updatedCase = await getCaseById(id);
+      res.json({ case: updatedCase, dispatch: dispatchResult });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+

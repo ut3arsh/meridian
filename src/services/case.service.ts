@@ -15,6 +15,8 @@ import {
 import { canonicalize, sha256Hex } from '../lib/crypto-ledger.js';
 import { ConflictError, NotFoundError } from '../lib/errors.js';
 import { AuthenticatedAgent } from '../middleware/auth.js';
+import { env } from '../config/env.js';
+import { dispatchCase } from './dispatch.service.js';
 
 export const LOCK_NAMESPACE_AGENT = 1001;
 export const LOCK_NAMESPACE_COUNTERPARTY = 1002;
@@ -175,7 +177,7 @@ export async function createCase(
 
   // 2. Transaction with strict lock ordering:
   // (i) agent lock, (ii) counterparty lock, (iii) ledger lock
-  return await prisma.$transaction(
+  const result = await prisma.$transaction(
     async (tx) => {
       // (i) Agent lock
       await acquireAgentLock(tx, agent.agentId);
@@ -357,6 +359,15 @@ export async function createCase(
     },
     { maxWait: 10000, timeout: 15000 }
   );
+
+  // Auto-dispatch after transaction commits if outcome is CLEARED and dispatch is enabled
+  if (!result.isReplay && result.decision.outcome === 'CLEARED' && env.PAYPAL_DISPATCH_ENABLED) {
+    void dispatchCase(result.case.id).catch((err) => {
+      console.error(`Auto-dispatch failed for case ${result.case.id}:`, err);
+    });
+  }
+
+  return result;
 }
 
 export async function approveCase(
@@ -366,7 +377,7 @@ export async function approveCase(
   const now = new Date();
   const config = defaultPolicyConfig;
 
-  return await prisma.$transaction(
+  const approved = await prisma.$transaction(
     async (tx) => {
       const existing = await tx.clearinghouseCase.findUnique({
         where: { id: caseId },
@@ -548,6 +559,14 @@ export async function approveCase(
     },
     { maxWait: 10000, timeout: 15000 }
   );
+
+  if (approved.status === 'CLEARED' && env.PAYPAL_DISPATCH_ENABLED) {
+    void dispatchCase(caseId).catch((err) => {
+      console.error(`Auto-dispatch failed on approval for case ${caseId}:`, err);
+    });
+  }
+
+  return approved;
 }
 
 export async function rejectCase(

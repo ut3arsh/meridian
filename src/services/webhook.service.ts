@@ -1,0 +1,386 @@
+import { Prisma, WebhookEvent } from '@prisma/client';
+import { prisma } from '../db/prisma.js';
+import { env } from '../config/env.js';
+import { defaultPaypalClient, PaypalClient } from '../paypal/paypal-client.js';
+import { transitionCase } from '../domain/case-state-machine.js';
+import { appendEntry } from './ledger.service.js';
+
+const AGENT_LOCK_NAMESPACE = 1001;
+const COUNTERPARTY_LOCK_NAMESPACE = 1002;
+
+async function acquireDispatchLocks(
+  tx: Prisma.TransactionClient,
+  agentId: string,
+  recipientEmail: string
+): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${AGENT_LOCK_NAMESPACE}::int, hashtext(${agentId}))`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COUNTERPARTY_LOCK_NAMESPACE}::int, hashtext(${recipientEmail.toLowerCase().trim()}))`;
+}
+
+/**
+ * Persists an incoming webhook event idempotently.
+ * Returns { event, isDuplicate }.
+ */
+export async function recordWebhookEvent(
+  paypalEventId: string,
+  eventType: string,
+  resourceId: string | null,
+  payload: unknown
+): Promise<{ event: WebhookEvent; isDuplicate: boolean }> {
+  const existing = await prisma.webhookEvent.findUnique({
+    where: { paypalEventId },
+  });
+
+  if (existing) {
+    return { event: existing, isDuplicate: true };
+  }
+
+  try {
+    const event = await prisma.webhookEvent.create({
+      data: {
+        paypalEventId,
+        eventType,
+        resourceId,
+        payload: payload as Prisma.InputJsonValue,
+        processingStatus: 'RECEIVED',
+      },
+    });
+    return { event, isDuplicate: false };
+  } catch (err: any) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      const raced = await prisma.webhookEvent.findUniqueOrThrow({
+        where: { paypalEventId },
+      });
+      return { event: raced, isDuplicate: true };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Processes pending RECEIVED webhook events oldest-first with row locking.
+ */
+export async function processWebhookEventsOnce(): Promise<{
+  processed: number;
+  failures: number;
+  ignored: number;
+}> {
+  let processed = 0;
+  let failures = 0;
+  let ignored = 0;
+
+  // Process up to 20 oldest RECEIVED events
+  const events = await prisma.$queryRaw<Array<WebhookEvent>>`
+    SELECT * FROM webhook_events
+    WHERE processing_status = 'RECEIVED'
+    ORDER BY received_at ASC
+    LIMIT 20
+    FOR UPDATE SKIP LOCKED;
+  `;
+
+  for (const event of events) {
+    try {
+      if (event.eventType === 'INVOICING.INVOICE.PAID') {
+        const payloadObj = (event.payload as any) || {};
+        const resource = payloadObj.resource || {};
+        const draftInvoiceId = event.resourceId || resource.id;
+
+        if (!draftInvoiceId) {
+          await prisma.webhookEvent.update({
+            where: { id: event.id },
+            data: { processingStatus: 'IGNORED', processedAt: new Date() },
+          });
+          ignored++;
+          continue;
+        }
+
+        const caseRow = await prisma.clearinghouseCase.findFirst({
+          where: { draftInvoiceId },
+        });
+
+        if (!caseRow) {
+          // Unknown invoice
+          await prisma.webhookEvent.update({
+            where: { id: event.id },
+            data: { processingStatus: 'IGNORED', processedAt: new Date() },
+          });
+          ignored++;
+          continue;
+        }
+
+        if (caseRow.status === 'SETTLED') {
+          // Already settled
+          await prisma.webhookEvent.update({
+            where: { id: event.id },
+            data: { processingStatus: 'PROCESSED', processedAt: new Date() },
+          });
+          processed++;
+          continue;
+        }
+
+        if (caseRow.status !== 'EXECUTED') {
+          // Race condition: webhook arrived before dispatch marked case EXECUTED
+          if (event.attempts < 20) {
+            await prisma.webhookEvent.update({
+              where: { id: event.id },
+              data: {
+                attempts: event.attempts + 1,
+                lastError: `Case in status '${caseRow.status}', waiting for EXECUTED`,
+              },
+            });
+            continue;
+          } else {
+            await prisma.webhookEvent.update({
+              where: { id: event.id },
+              data: {
+                processingStatus: 'FAILED',
+                lastError: 'MAX_ATTEMPTS_REACHED_CASE_NOT_EXECUTED',
+                processedAt: new Date(),
+              },
+            });
+            failures++;
+            continue;
+          }
+        }
+
+        // Case is EXECUTED: verify amount and currency
+        const paidAmount =
+          resource.payments?.paid_amount?.value ||
+          resource.amount?.value ||
+          resource.detail?.metadata?.paid_amount;
+        const paidCurrency =
+          resource.payments?.paid_amount?.currency_code ||
+          resource.amount?.currency_code ||
+          'USD';
+        const txnId =
+          resource.payments?.transactions?.[0]?.payment_id ||
+          resource.id ||
+          event.paypalEventId;
+        const paymentDate =
+          resource.payments?.transactions?.[0]?.payment_date ||
+          resource.detail?.invoice_date ||
+          new Date().toISOString();
+
+        const caseAmountDecimal = new Prisma.Decimal(caseRow.requestedAmount);
+        const paidAmountDecimal = new Prisma.Decimal(paidAmount || '0');
+
+        if (!caseAmountDecimal.equals(paidAmountDecimal) || paidCurrency !== caseRow.currency) {
+          // Amount / Currency mismatch
+          await appendEntry({
+            caseId: caseRow.id,
+            actionType: 'SETTLEMENT_MISMATCH',
+            amount: paidAmountDecimal.toFixed(2),
+            currency: paidCurrency,
+            status: 'EXECUTED',
+            payload: {
+              expectedAmount: caseAmountDecimal.toFixed(2),
+              actualAmount: paidAmountDecimal.toFixed(2),
+              expectedCurrency: caseRow.currency,
+              actualCurrency: paidCurrency,
+              draftInvoiceId,
+            },
+          });
+
+          await prisma.webhookEvent.update({
+            where: { id: event.id },
+            data: {
+              processingStatus: 'FAILED',
+              lastError: 'SETTLEMENT_MISMATCH',
+              processedAt: new Date(),
+            },
+          });
+          failures++;
+          continue;
+        }
+
+        // Amount & currency match: Transition to SETTLED
+        await prisma.$transaction(
+          async (tx) => {
+            await acquireDispatchLocks(tx, caseRow.agentId, caseRow.recipientEmail);
+
+            await transitionCase(tx, caseRow.id, 'EXECUTED', 'SETTLED', {
+              settlementTxnId: txnId,
+              settledAmount: paidAmountDecimal,
+              settledAt: new Date(paymentDate),
+            });
+
+            await appendEntry(
+              {
+                caseId: caseRow.id,
+                actionType: 'SETTLED',
+                amount: paidAmountDecimal.toFixed(2),
+                currency: caseRow.currency,
+                status: 'SETTLED',
+                payload: {
+                  settlementTxnId: txnId,
+                  settledAmount: paidAmountDecimal.toFixed(2),
+                  settledAt: new Date(paymentDate).toISOString(),
+                  draftInvoiceId,
+                },
+              },
+              tx
+            );
+          },
+          { maxWait: 10000, timeout: 15000 }
+        );
+
+        await prisma.webhookEvent.update({
+          where: { id: event.id },
+          data: {
+            processingStatus: 'PROCESSED',
+            processedAt: new Date(),
+          },
+        });
+        processed++;
+      } else {
+        // Other events are IGNORED
+        await prisma.webhookEvent.update({
+          where: { id: event.id },
+          data: {
+            processingStatus: 'IGNORED',
+            processedAt: new Date(),
+          },
+        });
+        ignored++;
+      }
+    } catch (err: any) {
+      await prisma.webhookEvent.update({
+        where: { id: event.id },
+        data: {
+          processingStatus: 'FAILED',
+          lastError: err.message || String(err),
+          processedAt: new Date(),
+        },
+      });
+      failures++;
+    }
+  }
+
+  return { processed, failures, ignored };
+}
+
+/**
+ * Reconciles lagging cases in TOKEN_ISSUED or EXECUTED older than 2 minutes.
+ * Never moves a case backwards.
+ */
+export async function reconcileLaggingCasesOnce(
+  client: PaypalClient = defaultPaypalClient
+): Promise<number> {
+  const threshold = new Date(Date.now() - 2 * 60 * 1000);
+
+  const laggingCases = await prisma.clearinghouseCase.findMany({
+    where: {
+      status: { in: ['TOKEN_ISSUED', 'EXECUTED'] },
+      createdAt: { lte: threshold },
+      draftInvoiceId: { not: null },
+    },
+  });
+
+  let reconciledCount = 0;
+
+  for (const caseRow of laggingCases) {
+    if (!caseRow.draftInvoiceId) continue;
+
+    try {
+      const invoice = await client.getInvoice(caseRow.draftInvoiceId);
+      const paypalStatus = invoice.status.toUpperCase();
+
+      if (caseRow.status === 'TOKEN_ISSUED' && (paypalStatus === 'SENT' || paypalStatus === 'PAID')) {
+        await prisma.$transaction(
+          async (tx) => {
+            await acquireDispatchLocks(tx, caseRow.agentId, caseRow.recipientEmail);
+
+            await transitionCase(tx, caseRow.id, 'TOKEN_ISSUED', 'EXECUTED');
+
+            await appendEntry(
+              {
+                caseId: caseRow.id,
+                actionType: 'RECONCILED',
+                amount: new Prisma.Decimal(caseRow.requestedAmount).toFixed(2),
+                currency: caseRow.currency,
+                status: 'EXECUTED',
+                payload: {
+                  from: 'TOKEN_ISSUED',
+                  to: 'EXECUTED',
+                  paypalStatus,
+                  draftInvoiceId: caseRow.draftInvoiceId,
+                },
+              },
+              tx
+            );
+          },
+          { maxWait: 10000, timeout: 15000 }
+        );
+        reconciledCount++;
+      } else if (
+        caseRow.status === 'EXECUTED' &&
+        (paypalStatus === 'PAID' || paypalStatus === 'MARKED_AS_PAID')
+      ) {
+        await prisma.$transaction(
+          async (tx) => {
+            await acquireDispatchLocks(tx, caseRow.agentId, caseRow.recipientEmail);
+
+            const settledAmount = new Prisma.Decimal(invoice.totalAmount);
+
+            await transitionCase(tx, caseRow.id, 'EXECUTED', 'SETTLED', {
+              settlementTxnId: `RECONCILED-${caseRow.draftInvoiceId}`,
+              settledAmount,
+              settledAt: new Date(),
+            });
+
+            await appendEntry(
+              {
+                caseId: caseRow.id,
+                actionType: 'RECONCILED',
+                amount: settledAmount.toFixed(2),
+                currency: caseRow.currency,
+                status: 'SETTLED',
+                payload: {
+                  from: 'EXECUTED',
+                  to: 'SETTLED',
+                  paypalStatus,
+                  draftInvoiceId: caseRow.draftInvoiceId,
+                },
+              },
+              tx
+            );
+          },
+          { maxWait: 10000, timeout: 15000 }
+        );
+        reconciledCount++;
+      }
+    } catch (err) {
+      console.error(`Reconciliation failed for case ${caseRow.id}:`, err);
+    }
+  }
+
+  return reconciledCount;
+}
+
+let workerIntervalId: NodeJS.Timeout | null = null;
+
+/**
+ * Starts the background webhook and reconciliation worker.
+ * Disabled by default in test environment.
+ */
+export function startWebhookWorker(intervalMs: number = env.WEBHOOK_WORKER_INTERVAL_MS): void {
+  if (workerIntervalId !== null || env.NODE_ENV === 'test') {
+    return;
+  }
+
+  workerIntervalId = setInterval(async () => {
+    try {
+      await processWebhookEventsOnce();
+      await reconcileLaggingCasesOnce();
+    } catch (err) {
+      console.error('Webhook worker tick error:', err);
+    }
+  }, intervalMs);
+}
+
+export function stopWebhookWorker(): void {
+  if (workerIntervalId !== null) {
+    clearInterval(workerIntervalId);
+    workerIntervalId = null;
+  }
+}
