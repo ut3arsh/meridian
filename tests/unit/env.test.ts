@@ -27,6 +27,7 @@ describe('Environment Variable Validation (env.ts)', () => {
       NODE_ENV: 'production',
       ADMIN_API_KEY: 'a-very-strong-production-admin-key-that-is-at-least-32-chars',
       ACTION_TOKEN_SECRET: 'a-very-strong-production-token-secret-at-least-32-characters',
+      PAYPAL_BASE_URL: 'https://api-m.sandbox.paypal.com',
     };
     const parsed = parseEnv(prodEnv);
     expect(parsed.NODE_ENV).toBe('production');
@@ -64,7 +65,32 @@ describe('Environment Variable Validation (env.ts)', () => {
       ...baseValidEnv,
       NODE_ENV: 'production',
       ACTION_TOKEN_SECRET: 'short-secret',
+      PAYPAL_BASE_URL: 'https://api-m.sandbox.paypal.com',
     };
     expect(() => parseEnv(prodEnv)).toThrow(/at least 32 characters/i);
+  });
+
+  it('fails in production if PAYPAL_BASE_URL is not provided', () => {
+    const prodEnv = {
+      ...baseValidEnv,
+      NODE_ENV: 'production',
+      ADMIN_API_KEY: 'a-very-strong-production-admin-key-that-is-at-least-32-chars',
+      ACTION_TOKEN_SECRET: 'a-very-strong-production-token-secret-at-least-32-characters',
+    };
+    expect(() => parseEnv(prodEnv)).toThrow(/PAYPAL_BASE_URL must be set explicitly/i);
+  });
+
+  it('correctly sets Task 3 execution rail defaults and parses boolean dispatch flag', () => {
+    const parsedDefault = parseEnv(baseValidEnv);
+    expect(parsedDefault.PAYPAL_DISPATCH_ENABLED).toBe(false);
+    expect(parsedDefault.PAYPAL_REQUEST_TIMEOUT_MS).toBe(15000);
+    expect(parsedDefault.ACTION_TOKEN_TTL_SECONDS).toBe(300);
+    expect(parsedDefault.WEBHOOK_WORKER_INTERVAL_MS).toBe(15000);
+
+    const parsedEnabled = parseEnv({
+      ...baseValidEnv,
+      PAYPAL_DISPATCH_ENABLED: 'true',
+    });
+    expect(parsedEnabled.PAYPAL_DISPATCH_ENABLED).toBe(true);
   });
 });

@@ -20,12 +20,22 @@ const envSchema = z.object({
   POLICY_ALLOWED_CURRENCIES: z.string().default('USD'),
   POLICY_UNKNOWN_COUNTERPARTY_OUTCOME: z.enum(['ESCALATE', 'VETO']).default('ESCALATE'),
 
-  // PayPal sandbox credentials (optional for Task 1, used in spike)
+  // PayPal sandbox credentials
   PAYPAL_CLIENT_ID: z.string().optional(),
   PAYPAL_CLIENT_SECRET: z.string().optional(),
   PAYPAL_BASE_URL: z.string().optional(),
   PAYPAL_WEBHOOK_ID: z.string().optional(),
   SANDBOX_BUYER_EMAIL: z.string().optional(),
+
+  // Task 3: Execution rail configuration
+  PAYPAL_DISPATCH_ENABLED: z
+    .string()
+    .optional()
+    .default('false')
+    .transform((val) => val === 'true'),
+  PAYPAL_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+  ACTION_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+  WEBHOOK_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(15000),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production') {
     if (data.ADMIN_API_KEY.length < 32 || data.ADMIN_API_KEY.toLowerCase().includes('change-me')) {
@@ -40,6 +50,13 @@ const envSchema = z.object({
         code: z.ZodIssueCode.custom,
         path: ['ACTION_TOKEN_SECRET'],
         message: 'In production, ACTION_TOKEN_SECRET must be at least 32 characters and cannot contain "change-me"',
+      });
+    }
+    if (!data.PAYPAL_BASE_URL || data.PAYPAL_BASE_URL.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['PAYPAL_BASE_URL'],
+        message: 'In production, PAYPAL_BASE_URL must be set explicitly',
       });
     }
   }
