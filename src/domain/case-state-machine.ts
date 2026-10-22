@@ -23,7 +23,7 @@ export class CaseTransitionConflictError extends Error {
 export const LEGAL_TRANSITIONS: Record<CaseStatus, readonly CaseStatus[]> = {
   PENDING: ['ESCALATED', 'VETOED', 'OBSERVED', 'CLEARED'],
   ESCALATED: ['CLEARED', 'VETOED'],
-  CLEARED: ['TOKEN_ISSUED', 'VETOED'],
+  CLEARED: ['TOKEN_ISSUED', 'VETOED', 'FAILED'],
   TOKEN_ISSUED: ['EXECUTED', 'FAILED'],
   EXECUTED: ['SETTLED', 'FAILED'],
   VETOED: [],
