@@ -1,0 +1,392 @@
+import { env } from '../config/env.js';
+import { ExecutionGrant } from '../tokens/token-types.js';
+import { ClearinghouseCase, Prisma } from '@prisma/client';
+import { PaypalInvoiceDetails } from './paypal-types.js';
+import { mapPaypalError, PaypalApiError } from './paypal-errors.js';
+import { redactSecrets } from './redact.js';
+
+export interface PaypalClientOptions {
+  baseUrl?: string;
+  clientId?: string;
+  clientSecret?: string;
+  timeoutMs?: number;
+  webhookId?: string;
+}
+
+export class PaypalClient {
+  readonly baseUrl: string;
+  private readonly clientId: string;
+  private readonly clientSecret: string;
+  readonly timeoutMs: number;
+  readonly webhookId: string;
+
+  private cachedAccessToken: string | null = null;
+  private tokenExpiresAtMs = 0;
+  private inFlightTokenPromise: Promise<string> | null = null;
+
+  constructor(options?: PaypalClientOptions) {
+    this.baseUrl = options?.baseUrl || env.PAYPAL_BASE_URL || 'https://api-m.sandbox.paypal.com';
+    this.clientId = options?.clientId || env.PAYPAL_CLIENT_ID || '';
+    this.clientSecret = options?.clientSecret || env.PAYPAL_CLIENT_SECRET || '';
+    this.timeoutMs = options?.timeoutMs || env.PAYPAL_REQUEST_TIMEOUT_MS;
+    this.webhookId = options?.webhookId || env.PAYPAL_WEBHOOK_ID || '';
+  }
+
+  /**
+   * Retrieves an OAuth access token, reusing cached tokens with a 60s expiration margin.
+   * Merges concurrent refreshes into a single in-flight promise.
+   */
+  async getAccessToken(): Promise<string> {
+    const marginMs = 60 * 1000;
+    if (this.cachedAccessToken && Date.now() < this.tokenExpiresAtMs - marginMs) {
+      return this.cachedAccessToken;
+    }
+
+    if (this.inFlightTokenPromise) {
+      return this.inFlightTokenPromise;
+    }
+
+    this.inFlightTokenPromise = this.fetchNewAccessToken().finally(() => {
+      this.inFlightTokenPromise = null;
+    });
+
+    return this.inFlightTokenPromise;
+  }
+
+  private async fetchNewAccessToken(): Promise<string> {
+    if (!this.clientId || !this.clientSecret) {
+      throw new PaypalApiError({
+        statusCode: 401,
+        message: 'PayPal credentials missing: PAYPAL_CLIENT_ID or PAYPAL_CLIENT_SECRET not configured',
+      });
+    }
+
+    const authHeader = `Basic ${Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64')}`;
+    const url = `${this.baseUrl}/v1/oauth2/token`;
+
+    let attempt = 0;
+    const maxRetries = 2;
+
+    while (true) {
+      attempt++;
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: 'grant_type=client_credentials',
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+
+        const data = (await response.json()) as any;
+        if (!response.ok) {
+          throw mapPaypalError(response.status, data);
+        }
+
+        const accessToken = data.access_token as string;
+        const expiresIn = (data.expires_in as number) || 3600;
+        this.cachedAccessToken = accessToken;
+        this.tokenExpiresAtMs = Date.now() + expiresIn * 1000;
+
+        return accessToken;
+      } catch (err) {
+        if (attempt <= maxRetries && this.isRetryableError(err)) {
+          await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+          continue;
+        }
+        if (err instanceof PaypalApiError) throw err;
+        throw mapPaypalError(500, err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
+
+  /**
+   * Creates a draft invoice in PayPal.
+   * Deterministically assigns detail.invoice_number from the case id.
+   */
+  async createDraftInvoice(
+    caseRow: ClearinghouseCase
+  ): Promise<{ id: string; invoiceNumber: string; raw: unknown }> {
+    const token = await this.getAccessToken();
+
+    // Deterministic invoice number: MER- + first 12 hex of case id
+    const shortHex = caseRow.id.replace(/-/g, '').substring(0, 12).toUpperCase();
+    const invoiceNumber = `MER-${shortHex}`;
+
+    const items = Array.isArray(caseRow.lineItems)
+      ? (caseRow.lineItems as any[]).map((item) => ({
+          name: item.name,
+          quantity: String(item.quantity),
+          unit_amount: {
+            currency_code: caseRow.currency,
+            value: new Prisma.Decimal(item.unitAmount).toFixed(2),
+          },
+          unit_of_measure: 'QUANTITY',
+        }))
+      : [];
+
+    const draftPayload = {
+      detail: {
+        invoice_number: invoiceNumber,
+        invoice_date: new Date().toISOString().split('T')[0],
+        currency_code: caseRow.currency,
+        note: caseRow.intentSummary,
+        term: 'DUE_ON_RECEIPT',
+      },
+      invoicer: {
+        name: {
+          given_name: 'Meridian',
+          surname: 'Clearinghouse',
+        },
+      },
+      primary_recipients: [
+        {
+          billing_info: {
+            email_address: caseRow.recipientEmail,
+          },
+        },
+      ],
+      items,
+      configuration: {
+        allow_tip: false,
+        tax_calculated_after_discount: true,
+        tax_inclusive: false,
+      },
+    };
+
+    const response = await fetch(`${this.baseUrl}/v2/invoicing/invoices`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'PayPal-Request-Id': `draft-${caseRow.id}`,
+      },
+      body: JSON.stringify(draftPayload),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+
+    const data = (await response.json()) as any;
+    if (!response.ok) {
+      throw mapPaypalError(response.status, data);
+    }
+
+    let invoiceId = data.id;
+    if (!invoiceId && data.href) {
+      const parts = data.href.split('/');
+      invoiceId = parts[parts.length - 1];
+    }
+
+    if (!invoiceId) {
+      throw new PaypalApiError({
+        statusCode: 500,
+        message: 'PayPal draft creation succeeded but no invoice id was returned',
+      });
+    }
+
+    return {
+      id: invoiceId,
+      invoiceNumber,
+      raw: redactSecrets(data),
+    };
+  }
+
+  /**
+   * Retrieves an invoice from PayPal by its ID.
+   * Safe to retry on network failures.
+   */
+  async getInvoice(invoiceId: string): Promise<PaypalInvoiceDetails> {
+    const token = await this.getAccessToken();
+    const url = `${this.baseUrl}/v2/invoicing/invoices/${encodeURIComponent(invoiceId)}`;
+
+    let attempt = 0;
+    const maxRetries = 2;
+
+    while (true) {
+      attempt++;
+      try {
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+
+        const data = (await response.json()) as any;
+        if (!response.ok) {
+          throw mapPaypalError(response.status, data);
+        }
+
+        const items = Array.isArray(data.items)
+          ? data.items.map((i: any) => ({
+              name: i.name || '',
+              quantity: i.quantity || 1,
+              unitAmount: i.unit_amount?.value || '0.00',
+            }))
+          : [];
+
+        const payerViewUrl =
+          data.links?.find((l: any) => l.rel === 'payer-view')?.href ||
+          `https://www.sandbox.paypal.com/invoice/p/#${invoiceId}`;
+
+        return {
+          id: data.id || invoiceId,
+          status: data.status || 'UNKNOWN',
+          invoiceNumber: data.detail?.invoice_number || '',
+          recipientEmail: data.primary_recipients?.[0]?.billing_info?.email_address || '',
+          currency: data.amount?.currency_code || data.detail?.currency_code || 'USD',
+          totalAmount: data.amount?.value || '0.00',
+          items,
+          payerViewUrl,
+          raw: redactSecrets(data),
+        };
+      } catch (err) {
+        if (attempt <= maxRetries && this.isRetryableError(err)) {
+          await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+          continue;
+        }
+        if (err instanceof PaypalApiError) throw err;
+        throw mapPaypalError(500, err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
+
+  /**
+   * Sends a draft invoice to the recipient.
+   * Requires an opaque ExecutionGrant.
+   * CRITICAL SECURITY INVARIANT: NEVER RETRY /send.
+   */
+  async sendInvoice(
+    invoiceId: string,
+    grant: ExecutionGrant
+  ): Promise<{ status: string; payerViewUrl?: string; raw?: unknown }> {
+    const token = await this.getAccessToken();
+    const url = `${this.baseUrl}/v2/invoicing/invoices/${encodeURIComponent(invoiceId)}/send`;
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'PayPal-Request-Id': `send-${grant.caseId}`,
+      },
+      body: JSON.stringify({ send_to_recipient: true }),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+
+    let data: any = null;
+    const text = await response.text();
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { rawText: text };
+    }
+
+    if (!response.ok) {
+      // NEVER retry /send. Throw immediately.
+      throw mapPaypalError(response.status, data);
+    }
+
+    const payerViewUrl =
+      data?.links?.find((l: any) => l.rel === 'payer-view')?.href ||
+      `https://www.sandbox.paypal.com/invoice/p/#${invoiceId}`;
+
+    return {
+      status: 'SENT',
+      payerViewUrl,
+      raw: redactSecrets(data),
+    };
+  }
+
+  /**
+   * Cryptographically verifies PayPal webhook authenticity.
+   */
+  async verifyWebhookSignature(
+    headers: Record<string, string | undefined>,
+    rawBody: string | Buffer
+  ): Promise<boolean> {
+    if (!this.webhookId) {
+      console.warn('PAYPAL_WEBHOOK_ID not configured; webhook signature verification aborted');
+      return false;
+    }
+
+    // Extract headers case-insensitively
+    const getHeader = (name: string): string => {
+      const lower = name.toLowerCase();
+      for (const [k, v] of Object.entries(headers)) {
+        if (k.toLowerCase() === lower && typeof v === 'string') {
+          return v;
+        }
+      }
+      return '';
+    };
+
+    const authAlgo = getHeader('paypal-auth-algo');
+    const certUrl = getHeader('paypal-cert-url');
+    const transmissionId = getHeader('paypal-transmission-id');
+    const transmissionSig = getHeader('paypal-transmission-sig');
+    const transmissionTime = getHeader('paypal-transmission-time');
+
+    if (!authAlgo || !certUrl || !transmissionId || !transmissionSig || !transmissionTime) {
+      return false;
+    }
+
+    let parsedEvent: Record<string, unknown>;
+    try {
+      const bodyStr = typeof rawBody === 'string' ? rawBody : rawBody.toString('utf8');
+      parsedEvent = JSON.parse(bodyStr);
+    } catch {
+      return false;
+    }
+
+    const verificationPayload = {
+      auth_algo: authAlgo,
+      cert_url: certUrl,
+      transmission_id: transmissionId,
+      transmission_sig: transmissionSig,
+      transmission_time: transmissionTime,
+      webhook_id: this.webhookId,
+      webhook_event: parsedEvent,
+    };
+
+    const token = await this.getAccessToken();
+    const url = `${this.baseUrl}/v1/notifications/verify-webhook-signature`;
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(verificationPayload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+
+      const result = (await response.json()) as any;
+      return response.ok && result.verification_status === 'SUCCESS';
+    } catch {
+      return false;
+    }
+  }
+
+  private isRetryableError(err: unknown): boolean {
+    if (err instanceof Error) {
+      const msg = err.message.toLowerCase();
+      return (
+        err.name === 'TimeoutError' ||
+        err.name === 'ConnectTimeoutError' ||
+        err.name === 'AbortError' ||
+        msg.includes('fetch failed') ||
+        msg.includes('network') ||
+        msg.includes('econnreset')
+      );
+    }
+    return false;
+  }
+}
+
+export const defaultPaypalClient = new PaypalClient();
