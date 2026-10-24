@@ -118,13 +118,12 @@ async function main() {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Agent-ID': agentId,
-      'X-Agent-API-Key': agentKey,
+      'X-Agent-Key': agentKey,
       'Idempotency-Key': idempotencyKey,
     },
     body: JSON.stringify({
       recipientEmail: buyerEmail,
-      requestedAmount: '15.00',
+      amount: '15.00',
       currency: 'USD',
       intentSummary: 'Meridian Sandbox End-to-End Invoice Verification',
       confidence: 0.95,
@@ -157,6 +156,14 @@ async function main() {
       draftInvoiceId?: string;
       settlementTxnId?: string;
     };
+    dispatch?: {
+      dispatched?: boolean;
+      status?: string;
+      draftInvoiceId?: string;
+      paypalInvoiceNumber?: string;
+      payerViewUrl?: string;
+      error?: string;
+    };
     draftInvoiceId?: string;
   }
 
@@ -168,7 +175,17 @@ async function main() {
 
   const caseData = (await createRes.json()) as CaseApiResponse;
   const caseId = caseData.case?.id || caseData.id;
-  console.log(`Case created: ${caseId}, status: ${caseData.status || caseData.case?.status}`);
+  const initialStatus = caseData.status || caseData.case?.status;
+  console.log(`Case created: ${caseId}, status: ${initialStatus}`);
+
+  if (initialStatus !== 'CLEARED') {
+    console.error(`Case was not CLEARED (status: ${initialStatus}). Aborting dispatch.`);
+    if (server) {
+      server.close();
+      stopWebhookWorker();
+    }
+    process.exit(1);
+  }
 
   // 5. Trigger dispatch or poll until EXECUTED
   console.log('Dispatching case to PayPal Invoicing v2 (sandbox)...');
@@ -177,7 +194,7 @@ async function main() {
   const dispatchRes = await fetch(`${apiBase}/api/cases/${caseId}/dispatch`, {
     method: 'POST',
     headers: {
-      'X-Admin-Key': adminKey,
+      Authorization: `Bearer ${adminKey}`,
     },
   });
 
@@ -186,12 +203,17 @@ async function main() {
 
   // Poll case to get invoice ID
   const caseDetailRes = await fetch(`${apiBase}/api/cases/${caseId}`, {
-    headers: { 'X-Admin-Key': adminKey },
+    headers: { Authorization: `Bearer ${adminKey}` },
   });
   const caseDetail = (await caseDetailRes.json()) as CaseApiResponse;
-  const draftInvoiceId = caseDetail.case?.draftInvoiceId || dispatchBody.draftInvoiceId;
+  const draftInvoiceId =
+    caseDetail.case?.draftInvoiceId ||
+    dispatchBody.dispatch?.draftInvoiceId ||
+    dispatchBody.draftInvoiceId;
 
-  const payerViewUrl = `https://www.sandbox.paypal.com/invoice/p/#${draftInvoiceId}`;
+  const payerViewUrl =
+    dispatchBody.dispatch?.payerViewUrl ||
+    `https://www.sandbox.paypal.com/invoice/p/#${draftInvoiceId}`;
 
   console.log('\n================================================================================');
   console.log('PAYPAL SANDBOX INVOICE CREATED & EXECUTED!');
@@ -220,7 +242,7 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, 5000));
 
     const pollRes = await fetch(`${apiBase}/api/cases/${caseId}`, {
-      headers: { 'X-Admin-Key': adminKey },
+      headers: { Authorization: `Bearer ${adminKey}` },
     });
     if (pollRes.ok) {
       const pollData = (await pollRes.json()) as CaseApiResponse;
@@ -243,7 +265,7 @@ async function main() {
   } else {
     // Verify cryptographic ledger integrity
     const verifyRes = await fetch(`${apiBase}/api/ledger/verify`, {
-      headers: { 'X-Admin-Key': adminKey },
+      headers: { Authorization: `Bearer ${adminKey}` },
     });
     const verifyData = (await verifyRes.json()) as VerifyApiResponse;
     console.log('\nLedger Verification Result:', verifyData);

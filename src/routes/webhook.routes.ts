@@ -42,7 +42,13 @@ webhookRouter.post(
     const paypalEventId = typeof eventPayload.id === 'string' ? eventPayload.id : null;
     const eventType = typeof eventPayload.event_type === 'string' ? eventPayload.event_type : 'UNKNOWN';
     const resourceObj = eventPayload.resource as Record<string, unknown> | undefined;
-    const resourceId = typeof resourceObj?.id === 'string' ? resourceObj.id : null;
+    const invoiceObj = resourceObj?.invoice as Record<string, unknown> | undefined;
+    const resourceId =
+      typeof resourceObj?.id === 'string'
+        ? resourceObj.id
+        : typeof invoiceObj?.id === 'string'
+          ? invoiceObj.id
+          : null;
 
     if (!paypalEventId) {
       res.status(400).json({ error: 'Missing PayPal event id' });

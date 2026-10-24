@@ -59,6 +59,17 @@ export async function recordWebhookEvent(
 
 interface WebhookResourcePayload {
   id?: string;
+  invoice?: {
+    id?: string;
+    status?: string;
+    amount?: { currency_code?: string; value?: string };
+    detail?: { invoice_date?: string; metadata?: { paid_amount?: string } };
+    payments?: {
+      paid_amount?: { currency_code?: string; value?: string };
+      transactions?: Array<{ payment_id?: string; payment_date?: string }>;
+    };
+    [key: string]: unknown;
+  };
   status?: string;
   amount?: { currency_code?: string; value?: string };
   detail?: { invoice_date?: string; metadata?: { paid_amount?: string } };
@@ -121,7 +132,8 @@ export async function processWebhookEventsOnce(): Promise<{
           ? event.payload
           : {}) as Record<string, unknown>;
         const resource = (payloadObj.resource as WebhookResourcePayload | undefined) || {};
-        const draftInvoiceId = event.resourceId || resource.id;
+        const inv = resource.invoice || resource;
+        const draftInvoiceId = event.resourceId || inv.id || resource.id;
 
         if (!draftInvoiceId) {
           await prisma.webhookEvent.update({
@@ -183,18 +195,27 @@ export async function processWebhookEventsOnce(): Promise<{
 
         // Case is EXECUTED: verify amount and currency
         const paidAmount =
+          inv.payments?.paid_amount?.value ||
+          inv.amount?.value ||
+          inv.detail?.metadata?.paid_amount ||
           resource.payments?.paid_amount?.value ||
           resource.amount?.value ||
           resource.detail?.metadata?.paid_amount;
         const paidCurrency =
+          inv.payments?.paid_amount?.currency_code ||
+          inv.amount?.currency_code ||
           resource.payments?.paid_amount?.currency_code ||
           resource.amount?.currency_code ||
           'USD';
         const txnId =
+          inv.payments?.transactions?.[0]?.payment_id ||
           resource.payments?.transactions?.[0]?.payment_id ||
+          inv.id ||
           resource.id ||
           event.paypalEventId;
         const paymentDate =
+          inv.payments?.transactions?.[0]?.payment_date ||
+          inv.detail?.invoice_date ||
           resource.payments?.transactions?.[0]?.payment_date ||
           resource.detail?.invoice_date ||
           new Date().toISOString();
