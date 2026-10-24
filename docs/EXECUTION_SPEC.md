@@ -214,38 +214,39 @@ Every worker tick also inspects cases in `TOKEN_ISSUED` or `EXECUTED` older than
    - `POST /v2/invoicing/invoices` returns HTTP 201 Created with `{ "rel": "self", "href": "https://api.sandbox.paypal.com/v2/invoicing/invoices/INV2-...", "method": "GET" }`. Notice that `id` is not returned at top level; the invoice ID must be parsed from the terminal segment of `href`.
 3. **Send Invoice Response Shape**:
    - `POST /v2/invoicing/invoices/{id}/send` returns HTTP 200 OK with `{ "href": "https://www.sandbox.paypal.com/invoice/p/#INV2-...", "rel": "payer-view", "method": "GET" }`. Status transitions from `DRAFT` to `SENT`.
-4. **India Cross-Border Invoicing Prohibition (`INR_FOREIGN_CURRENCY_BLOCKED`)**:
+4. **India Invoicing Restriction (`INR_FOREIGN_CURRENCY_BLOCKED`)**:
    - Attempting to send an invoice to an Indian recipient account (`sb-24rvg53292156@business.example.com`) returned:
      - Status: `HTTP 406 MEDIA_TYPE_NOT_ACCEPTABLE`
      - Error name: `MEDIA_TYPE_NOT_ACCEPTABLE`
      - Field: `invoiceId`
      - Issue: `INR_FOREIGN_CURRENCY_BLOCKED`
      - Description: `"We're unable to send invoices to customers within India. You can still send PayPal invoices to international customers outside of India."`
-   - Caused by Reserve Bank of India (RBI) regulations prohibiting domestic Indian processing in foreign currencies.
 5. **Real Sandbox Buyer Settlement Flow**:
    - Invoicing a US sandbox buyer (`sb-a9y7k53297871@personal.example.com`), having the buyer log in at the hosted payer view URL (`/invoice/p/#INV2-...`) and complete checkout, transitioned the invoice status to `PAID` with transaction type `SALE` and status `SUCCESS`.
 6. **Webhook Signature Verification**:
    - Live `INVOICING.INVOICE.PAID` webhook event emitted by sandbox and delivered via ngrok tunnel.
    - Calling `POST /v1/notifications/verify-webhook-signature` with `auth_algo`, `cert_url`, `transmission_id`, `transmission_sig`, `transmission_time`, `webhook_id`, and `webhook_event` returns HTTP 200 with `{ "verification_status": "SUCCESS" }`.
 
-### 6.2 UNVERIFIED ASSUMPTIONS (Not Observed Live in Spike)
-1. **Duplicate Invoice Number Behavior**:
+### 6.2 UNVERIFIED ASSUMPTIONS & INFERENCES (Not Observed Live in Spike)
+1. **Regulatory Root Cause Inference (RBI Regulations)**:
+   - Inference: The attribution of PayPal's `INR_FOREIGN_CURRENCY_BLOCKED` error to Reserve Bank of India (RBI) regulations restricting domestic transactions in foreign currency is an external legal/domain inference, not an empirical fact asserted by PayPal's API response payload.
+2. **Duplicate Invoice Number Behavior**:
    - Assumption: Supplying an already-existing `detail.invoice_number` (e.g. `MER-...`) causes PayPal to fail draft creation with HTTP 400 `DUPLICATE_INVOICE_NUMBER`. While documented in PayPal REST API documentation, this was not empirically triggered or tested during the live spike.
-2. **PayPal-Request-Id Idempotency Header Behavior**:
+3. **PayPal-Request-Id Idempotency Header Behavior**:
    - Assumption: Including `PayPal-Request-Id` on POST requests guarantees network-level idempotency and prevents duplicate draft or send operations on network timeouts. Not verified under network failure conditions during the live spike.
-3. **Webhook Retry Cadence & Behavior**:
+4. **Webhook Retry Cadence & Behavior**:
    - Assumption: PayPal retries unacknowledged (non-2xx) webhooks exponentially over several days. Not verified live, as the spike webhook listener acknowledged incoming events immediately with HTTP 200.
-4. **Subscriptions Capture 404 Hypothesis**:
+5. **Subscriptions Capture 404 Hypothesis**:
    - In Step 2 of the spike, `POST /v1/billing/subscriptions/{id}/capture` returned HTTP 404 `RESOURCE_NOT_FOUND` (`INVALID_RESOURCE_ID`). The hypothesis that this was solely due to the subscription being in `APPROVAL_PENDING` remains an unverified hypothesis.
 
 ---
 
 ## 7. Migration Provenance
 
-| Migration File | Description | Production Method |
-|---|---|---|
-| `20261022000000_init_crypto_ledger` | Task 1 baseline schema: `audit_ledger_entries` table and PostgreSQL trigger `prevent_ledger_mutation()` preventing UPDATE/DELETE. | Created via `npx prisma migrate dev --name init_crypto_ledger`. |
-| `20261022120000_add_case_id_to_ledger` | Task 1 follow-up: adds `case_id` UUID column and index to `audit_ledger_entries`. | Created via `npx prisma migrate dev --name add_case_id_to_ledger`. |
-| `20261022140000_task2_policy_engine` | Task 2 policy schema: `clearinghouse_cases`, `agent_policies`, `counterparties`, enums (`CaseStatus`, `AutonomyLevel`, `CounterpartyStatus`), and relations. | Created by updating `prisma/schema.prisma` and running `npx prisma migrate dev --name task2_policy_engine`. Verified via drift check on `meridian_scratch`. |
-| `20261022180000_task3_execution_rail` | Task 3 execution schema: `clearinghouse_cases` (`paypal_invoice_number`, `settlement_txn_id`, `settled_amount`, `settled_at`, `failure_reason`), `action_tokens.payload_hash`, and `webhook_events` table with `WebhookProcessingStatus` enum. | Created by updating `prisma/schema.prisma`, authoring SQL migration reflecting the exact datamodel diff, applying via `npx prisma migrate deploy`, and verifying zero drift with `npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --exit-code`. |
+| Migration Folder | Date | Production Method | Description |
+|---|---|---|---|
+| `20261013144410_init` | 2026-10-13 | `migrate dev` (`npx prisma migrate dev --name init`) | Task 1 baseline schema: creates initial tables `clearinghouse_cases`, `action_tokens`, `audit_ledger_entries`, enums `AutonomyLevel`, `CaseStatus`, indexes, and foreign keys. |
+| `20261013145908_ledger_append_only` | 2026-10-13 | hand-written SQL | Task 1 trigger: creates `forbid_ledger_mutation()` function and `trg_forbid_ledger_update` trigger on `audit_ledger_entries` preventing UPDATE and DELETE. |
+| `20261021175500_task2_policy_engine` | 2026-10-21 | hand-assembled from `migrate diff --script` | Task 2 policy schema: attempted `prisma migrate dev --name task2_policy_engine` (aborted due to non-interactive environment with unique index warning on existing rows), then assembled via `npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "..." --script`, written to `migration.sql`, and applied via `npx prisma migrate deploy`. Adds `counterparties`, `agent_policies`, `CounterpartyStatus` enum, new `CaseStatus` values, and case review/policy columns. |
+| `20261022180000_task3_execution_rail` | 2026-10-22 | hand-assembled from `migrate diff --script` | Task 3 execution rail: attempted `prisma migrate dev --create-only --name task3_execution_rail` (aborted due to non-interactive environment with unique index warning on `paypal_invoice_number`), then assembled via `npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url "..." --script`, written to `migration.sql`, verified for zero drift with `prisma migrate diff --exit-code`, and applied via `npx prisma migrate deploy`. Adds settlement columns to `clearinghouse_cases`, `payload_hash` to `action_tokens`, and `webhook_events` table with `WebhookProcessingStatus` enum. |
 

@@ -54,7 +54,7 @@ async function main() {
   }
 
   // Ensure dispatch is enabled in-memory for this run
-  (env as any).PAYPAL_DISPATCH_ENABLED = true;
+  Object.assign(env, { PAYPAL_DISPATCH_ENABLED: true });
 
   const port = env.PORT || 3000;
   let server: http.Server | null = null;
@@ -148,7 +148,25 @@ async function main() {
     process.exit(1);
   }
 
-  const caseData = (await createRes.json()) as any;
+  interface CaseApiResponse {
+    id?: string;
+    status?: string;
+    case?: {
+      id?: string;
+      status?: string;
+      draftInvoiceId?: string;
+      settlementTxnId?: string;
+    };
+    draftInvoiceId?: string;
+  }
+
+  interface VerifyApiResponse {
+    valid: boolean;
+    entriesChecked?: number;
+    headSequence?: number;
+  }
+
+  const caseData = (await createRes.json()) as CaseApiResponse;
   const caseId = caseData.case?.id || caseData.id;
   console.log(`Case created: ${caseId}, status: ${caseData.status || caseData.case?.status}`);
 
@@ -163,14 +181,14 @@ async function main() {
     },
   });
 
-  const dispatchBody = (await dispatchRes.json()) as any;
+  const dispatchBody = (await dispatchRes.json()) as CaseApiResponse;
   console.log('Dispatch response:', dispatchBody);
 
   // Poll case to get invoice ID
   const caseDetailRes = await fetch(`${apiBase}/api/cases/${caseId}`, {
     headers: { 'X-Admin-Key': adminKey },
   });
-  const caseDetail = (await caseDetailRes.json()) as any;
+  const caseDetail = (await caseDetailRes.json()) as CaseApiResponse;
   const draftInvoiceId = caseDetail.case?.draftInvoiceId || dispatchBody.draftInvoiceId;
 
   const payerViewUrl = `https://www.sandbox.paypal.com/invoice/p/#${draftInvoiceId}`;
@@ -205,7 +223,7 @@ async function main() {
       headers: { 'X-Admin-Key': adminKey },
     });
     if (pollRes.ok) {
-      const pollData = (await pollRes.json()) as any;
+      const pollData = (await pollRes.json()) as CaseApiResponse;
       const status = pollData.case?.status;
       process.stdout.write(`Current status: ${status} [${Math.round((Date.now() - startTime) / 1000)}s]\r`);
 
@@ -227,7 +245,7 @@ async function main() {
     const verifyRes = await fetch(`${apiBase}/api/ledger/verify`, {
       headers: { 'X-Admin-Key': adminKey },
     });
-    const verifyData = (await verifyRes.json()) as any;
+    const verifyData = (await verifyRes.json()) as VerifyApiResponse;
     console.log('\nLedger Verification Result:', verifyData);
 
     if (verifyData.valid) {

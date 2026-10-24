@@ -464,6 +464,46 @@ describe('PayPal Client Comprehensive Unit & Security Tests', () => {
     expect(capturedPayload.webhook_event).toEqual(webhookEvent);
   });
 
+  it('verifyWebhookSignature handles case-insensitive header names and array-valued headers', async () => {
+    const mockPool = mockAgent.get(baseUrl);
+    mockPool
+      .intercept({ path: '/v1/oauth2/token', method: 'POST' })
+      .reply(200, { access_token: 'mock-token', expires_in: 3600 })
+      .persist();
+
+    const webhookEvent = { id: 'WH-EVT-2', event_type: 'INVOICING.INVOICE.PAID' };
+    let capturedPayload: Record<string, unknown> = {};
+
+    mockPool
+      .intercept({
+        path: '/v1/notifications/verify-webhook-signature',
+        method: 'POST',
+      })
+      .reply(200, async (opts) => {
+        const text = await readBody(opts.body);
+        capturedPayload = JSON.parse(text) as Record<string, unknown>;
+        return { verification_status: 'SUCCESS' };
+      });
+
+    const client = createClient();
+    // Mixed casing and array-valued headers as Node's http.IncomingHttpHeaders can produce
+    const headers = {
+      'PAYPAL-AUTH-ALGO': ['SHA256withRSA'],
+      'PayPal-Cert-Url': 'https://api.sandbox.paypal.com/v1/certs/CERT-1',
+      'PAYPAL-TRANSMISSION-ID': ['trans-456', 'duplicate-header'],
+      'paypal-transmission-sig': 'sig-abc',
+      'PayPal-Transmission-Time': ['2026-10-24T12:00:00Z'],
+    };
+
+    const valid = await client.verifyWebhookSignature(headers, JSON.stringify(webhookEvent));
+    expect(valid).toBe(true);
+    expect(capturedPayload.auth_algo).toBe('SHA256withRSA');
+    expect(capturedPayload.cert_url).toBe('https://api.sandbox.paypal.com/v1/certs/CERT-1');
+    expect(capturedPayload.transmission_id).toBe('trans-456');
+    expect(capturedPayload.transmission_sig).toBe('sig-abc');
+    expect(capturedPayload.transmission_time).toBe('2026-10-24T12:00:00Z');
+  });
+
   it('no secret appears in any thrown error message', async () => {
     const mockPool = mockAgent.get(baseUrl);
     // Simulate PayPal returning an error body that mirrors request authorization containing the secret

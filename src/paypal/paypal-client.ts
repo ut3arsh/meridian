@@ -365,7 +365,7 @@ export class PaypalClient {
    * Cryptographically verifies PayPal webhook authenticity.
    */
   async verifyWebhookSignature(
-    headers: Record<string, string | undefined>,
+    headers: Record<string, string | string[] | undefined>,
     rawBody: string | Buffer
   ): Promise<boolean> {
     if (!this.webhookId) {
@@ -373,12 +373,17 @@ export class PaypalClient {
       return false;
     }
 
-    // Extract headers case-insensitively
+    // Extract headers case-insensitively and handle array values
     const getHeader = (name: string): string => {
       const lower = name.toLowerCase();
       for (const [k, v] of Object.entries(headers)) {
-        if (k.toLowerCase() === lower && typeof v === 'string') {
-          return v;
+        if (k.toLowerCase() === lower) {
+          if (typeof v === 'string') {
+            return v;
+          }
+          if (Array.isArray(v) && v.length > 0 && typeof v[0] === 'string') {
+            return v[0];
+          }
         }
       }
       return '';
