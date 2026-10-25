@@ -67,10 +67,44 @@ export async function dispatchCase(
   let paypalInvoiceNumber = initialCase.paypalInvoiceNumber;
 
   if (!draftInvoiceId) {
-    let draftResult: { id: string; invoiceNumber: string; raw: unknown };
+    let draftResult: { id: string; invoiceNumber: string; raw: unknown; adopted?: boolean };
     try {
       draftResult = await client.createDraftInvoice(initialCase);
     } catch (err: unknown) {
+      if (err instanceof PaypalApiError && err.issue === 'DUPLICATE_NUMBER_MISMATCH') {
+        const shortHex = initialCase.id.replace(/-/g, '').substring(0, 12).toUpperCase();
+        const expectedInvoiceNumber = `MER-${shortHex}`;
+        await prisma.$transaction(
+          async (tx) => {
+            await acquireDispatchLocks(tx, initialCase.agentId, initialCase.recipientEmail);
+            await transitionCase(tx, caseId, 'CLEARED', 'FAILED', {
+              failureReason: 'DUPLICATE_NUMBER_MISMATCH',
+            });
+            await appendEntry(
+              {
+                caseId,
+                actionType: 'DUPLICATE_NUMBER_MISMATCH',
+                amount: new Prisma.Decimal(initialCase.requestedAmount).toFixed(2),
+                currency: initialCase.currency,
+                status: 'FAILED',
+                payload: {
+                  invoiceNumber: expectedInvoiceNumber,
+                  error: err.message,
+                },
+              },
+              tx
+            );
+          },
+          { maxWait: 10000, timeout: 15000 }
+        );
+
+        return {
+          dispatched: false,
+          status: 'FAILED',
+          error: 'DUPLICATE_NUMBER_MISMATCH',
+        };
+      }
+
       const errorMsg = err instanceof PaypalApiError ? err.message : (err instanceof Error ? err.message : String(err));
       return {
         dispatched: false,
@@ -81,8 +115,9 @@ export async function dispatchCase(
 
     draftInvoiceId = draftResult.id;
     paypalInvoiceNumber = draftResult.invoiceNumber;
+    const isAdopted = !!draftResult.adopted;
 
-    // Short DB transaction to persist draft info and record DRAFT_CREATED ledger entry
+    // Short DB transaction to persist draft info and record DRAFT_CREATED or DRAFT_ADOPTED ledger entry
     await prisma.$transaction(
       async (tx) => {
         await acquireDispatchLocks(tx, initialCase.agentId, initialCase.recipientEmail);
@@ -104,13 +139,14 @@ export async function dispatchCase(
         await appendEntry(
           {
             caseId,
-            actionType: 'DRAFT_CREATED',
+            actionType: isAdopted ? 'DRAFT_ADOPTED' : 'DRAFT_CREATED',
             amount: new Prisma.Decimal(initialCase.requestedAmount).toFixed(2),
             currency: initialCase.currency,
             status: 'CLEARED',
             payload: {
               draftInvoiceId,
               paypalInvoiceNumber,
+              ...(isAdopted ? { adopted: true } : {}),
             },
           },
           tx

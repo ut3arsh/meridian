@@ -66,6 +66,7 @@ interface PaypalInvoiceResponse {
     transactions?: Array<{
       payment_id?: string;
       payment_date?: string;
+      payment_date_time?: string;
       amount?: { currency_code?: string; value?: string };
       method?: string;
       type?: string;
@@ -182,7 +183,7 @@ export class PaypalClient {
    */
   async createDraftInvoice(
     caseRow: ClearinghouseCase
-  ): Promise<{ id: string; invoiceNumber: string; raw: unknown }> {
+  ): Promise<{ id: string; invoiceNumber: string; raw: unknown; adopted?: boolean }> {
     const token = await this.getAccessToken();
 
     // Deterministic invoice number: MER- + first 12 hex of case id
@@ -243,7 +244,57 @@ export class PaypalClient {
 
     const data = (await response.json()) as PaypalDraftResponse;
     if (!response.ok) {
-      throw mapPaypalError(response.status, data, this.clientSecret);
+      const err = mapPaypalError(response.status, data, this.clientSecret);
+      if (err.statusCode === 422 && err.issue === 'DUPLICATE_INVOICE_NUMBER') {
+        const searchResults = await this.searchInvoices({ invoiceNumber });
+        const matched = searchResults.find((inv) => inv.invoiceNumber === invoiceNumber || inv.id);
+        if (!matched || !matched.id) {
+          throw new PaypalApiError({
+            statusCode: 422,
+            message: `Duplicate invoice number ${invoiceNumber} search miss`,
+            issue: 'DUPLICATE_NUMBER_MISMATCH',
+          });
+        }
+        const found = await this.getInvoice(matched.id);
+        const reqAmount = new Prisma.Decimal(caseRow.requestedAmount);
+        const foundAmount = new Prisma.Decimal(found.totalAmount);
+        const caseLineItems = Array.isArray(caseRow.lineItems)
+          ? (caseRow.lineItems as unknown as LineItemRecord[])
+          : [];
+        const foundItems = found.items || [];
+        const itemsMatch =
+          caseLineItems.length === foundItems.length &&
+          caseLineItems.every((cli, idx) => {
+            const fi = foundItems[idx];
+            return (
+              fi &&
+              fi.name === cli.name &&
+              String(fi.quantity) === String(cli.quantity) &&
+              new Prisma.Decimal(fi.unitAmount).equals(new Prisma.Decimal(cli.unitAmount))
+            );
+          });
+        const statusMatch = found.status.toUpperCase() === 'DRAFT';
+        const currencyMatch = found.currency === caseRow.currency;
+        const recipientMatch =
+          found.recipientEmail.toLowerCase().trim() === caseRow.recipientEmail.toLowerCase().trim();
+        const totalMatch = reqAmount.equals(foundAmount);
+
+        if (statusMatch && currencyMatch && recipientMatch && totalMatch && itemsMatch) {
+          return {
+            id: found.id,
+            invoiceNumber,
+            raw: found.raw,
+            adopted: true,
+          };
+        } else {
+          throw new PaypalApiError({
+            statusCode: 422,
+            message: `Duplicate invoice number mismatch for ${invoiceNumber}`,
+            issue: 'DUPLICATE_NUMBER_MISMATCH',
+          });
+        }
+      }
+      throw err;
     }
 
     let invoiceId = data.id;
@@ -264,6 +315,59 @@ export class PaypalClient {
       invoiceNumber,
       raw: redactSecrets(data),
     };
+  }
+
+  /**
+   * Searches for invoices in PayPal.
+   */
+  async searchInvoices(params: {
+    invoiceNumber?: string;
+    recipientEmail?: string;
+    status?: string[];
+    page?: number;
+    pageSize?: number;
+  }): Promise<Array<{ id: string; invoiceNumber?: string; status?: string; raw?: unknown }>> {
+    const token = await this.getAccessToken();
+    const url = `${this.baseUrl}/v2/invoicing/search-invoices`;
+
+    const body: Record<string, unknown> = {
+      page: params.page || 1,
+      page_size: params.pageSize || 10,
+      total_required: true,
+    };
+    if (params.invoiceNumber) {
+      body.invoice_number = params.invoiceNumber;
+    }
+    if (params.recipientEmail) {
+      body.recipient_email = params.recipientEmail;
+    }
+    if (params.status) {
+      body.status = params.status;
+    }
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as unknown;
+      throw mapPaypalError(response.status, data, this.clientSecret);
+    }
+
+    const data = (await response.json()) as { items?: Array<{ id: string; detail?: { invoice_number?: string }; status?: string }> };
+    const items = Array.isArray(data.items) ? data.items : [];
+    return items.map((item) => ({
+      id: item.id,
+      invoiceNumber: item.detail?.invoice_number,
+      status: item.status,
+      raw: redactSecrets(item),
+    }));
   }
 
   /**
@@ -306,7 +410,9 @@ export class PaypalClient {
           data.links?.find((l) => l.rel === 'payer-view')?.href ||
           `https://www.sandbox.paypal.com/invoice/p/#${invoiceId}`;
 
-        const paymentId = data.payments?.transactions?.[0]?.payment_id || null;
+        const txn = data.payments?.transactions?.[0];
+        const paymentId = txn?.payment_id || null;
+        const paymentDateTime = txn?.payment_date_time || txn?.payment_date || null;
         const paidAmount = data.payments?.paid_amount?.value || null;
 
         return {
@@ -320,6 +426,7 @@ export class PaypalClient {
           payerViewUrl,
           paymentId,
           paidAmount,
+          paymentDateTime,
           raw: redactSecrets(data),
         };
       } catch (err) {

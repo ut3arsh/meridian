@@ -302,6 +302,63 @@ async function main() {
     await deleteDraft(token, draftIdB2_1);
   }
 
+  // -------------------------------------------------------------------------
+  // PROBE C: Live probe of invoice search filter by invoice_number
+  // -------------------------------------------------------------------------
+  console.log('\n--- PROBE C: Live probe of invoice search filter by invoice_number ---');
+  const searchProbeInvoiceNumber = `MER-SRCH-${Date.now().toString().slice(-8)}`;
+  console.log(`Using invoice_number: ${searchProbeInvoiceNumber}`);
+
+  const draftPayloadC = buildDraftPayload(searchProbeInvoiceNumber, '4.00', 'Probe C: search filter test');
+
+  // 1. Create a draft invoice
+  console.log('Step 1: Creating draft invoice for search probe...');
+  const resC1 = await fetch(`${baseUrl}/v2/invoicing/invoices`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(draftPayloadC),
+  });
+
+  const bodyC1 = (await resC1.json()) as unknown;
+  console.log(`Draft creation status: HTTP ${resC1.status}`);
+  const draftIdC = extractInvoiceId(bodyC1);
+  console.log(`Created draft ID: ${draftIdC}`);
+
+  // 2. Search for the invoice by invoice_number
+  console.log(`\nStep 2: Searching for invoice with invoice_number: ${searchProbeInvoiceNumber}...`);
+  const resC2 = await fetch(`${baseUrl}/v2/invoicing/search-invoices`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      invoice_number: searchProbeInvoiceNumber,
+      page: 1,
+      page_size: 10,
+      total_required: true,
+    }),
+  });
+
+  const rawTextC2 = await resC2.text();
+  let bodyC2: unknown;
+  try {
+    bodyC2 = JSON.parse(rawTextC2);
+  } catch {
+    bodyC2 = rawTextC2;
+  }
+  console.log(`Search status: HTTP ${resC2.status}`);
+  console.log(`Search response:`, JSON.stringify(bodyC2, null, 2));
+
+  // 3. Delete draft
+  if (draftIdC) {
+    console.log('\nStep 3: Cleaning up draft invoice...');
+    await deleteDraft(token, draftIdC);
+  }
+
   console.log('\n================================================================================');
   console.log('PROBE COMPLETE & CLEANUP FINISHED');
   console.log('================================================================================');
