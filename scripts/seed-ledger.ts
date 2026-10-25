@@ -44,7 +44,7 @@ async function main() {
       },
     },
     {
-      actionType: 'TOKEN_MINTED',
+      actionType: 'TOKEN_ISSUED',
       amount: '1250.00',
       currency: 'USD',
       status: 'EXECUTED',

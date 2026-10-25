@@ -207,7 +207,7 @@ Every worker tick also inspects cases in `TOKEN_ISSUED` or `EXECUTED` older than
 
 ## 6. PayPal Sandbox Behavior: Empirical Evidence & Assumptions
 
-### 6.1 VERIFIED (Empirically Proven by the Spike — see `SPIKE_REPORT.md`)
+### 6.1 VERIFIED (Empirically Proven by Spike & Live Probes)
 1. **OAuth 2.0 Client Credentials Grant**:
    - `POST /v1/oauth2/token` with `grant_type=client_credentials` returns HTTP 200 with a Bearer token, `expires_in` (~31,428s), and required scopes (`https://uri.paypal.com/services/invoicing`, `https://uri.paypal.com/services/applications/webhooks`).
 2. **Draft Invoice Creation Response Shape**:
@@ -226,18 +226,93 @@ Every worker tick also inspects cases in `TOKEN_ISSUED` or `EXECUTED` older than
 6. **Webhook Signature Verification**:
    - Live `INVOICING.INVOICE.PAID` webhook event emitted by sandbox and delivered via ngrok tunnel.
    - Calling `POST /v1/notifications/verify-webhook-signature` with `auth_algo`, `cert_url`, `transmission_id`, `transmission_sig`, `transmission_time`, `webhook_id`, and `webhook_event` returns HTTP 200 with `{ "verification_status": "SUCCESS" }`.
+7. **Duplicate Invoice Number Behavior (Verified 2026-10-25)**:
+   - Probed live via `scripts/probe-paypal-assumptions.ts`: calling `POST /v2/invoicing/invoices` with an already-existing `detail.invoice_number` returns **HTTP 422 UNPROCESSABLE_ENTITY** with `name: "UNPROCESSABLE_ENTITY"`, `issue: "DUPLICATE_INVOICE_NUMBER"`, `field: "/detail/invoice_number"`, and `description: "Invoice number is duplicate."`
+8. **PayPal-Request-Id Idempotency Header Behavior (Verified 2026-10-25)**:
+   - Probed live via `scripts/probe-paypal-assumptions.ts`:
+     - When `detail.invoice_number` is provided, a second identical draft creation POST with the same `PayPal-Request-Id` fails with **HTTP 422 `DUPLICATE_INVOICE_NUMBER`** (it does NOT return the existing draft).
+     - When `detail.invoice_number` is omitted, a second identical draft creation POST with the same `PayPal-Request-Id` returns **HTTP 201 Created** but creates a **NEW, DISTINCT invoice ID** (`INV2-...`).
+     - **Finding**: PayPal Invoicing v2 draft creation endpoint does not provide network-level idempotency via `PayPal-Request-Id`. Client-side idempotency must be enforced via deterministic invoice numbers (`MER-<shortHex>`).
 
-### 6.2 UNVERIFIED ASSUMPTIONS & INFERENCES (Not Observed Live in Spike)
+### 6.2 UNVERIFIED ASSUMPTIONS & INFERENCES (Not Observed Live)
 1. **Regulatory Root Cause Inference (RBI Regulations)**:
    - Inference: The attribution of PayPal's `INR_FOREIGN_CURRENCY_BLOCKED` error to Reserve Bank of India (RBI) regulations restricting domestic transactions in foreign currency is an external legal/domain inference, not an empirical fact asserted by PayPal's API response payload.
-2. **Duplicate Invoice Number Behavior**:
-   - Assumption: Supplying an already-existing `detail.invoice_number` (e.g. `MER-...`) causes PayPal to fail draft creation with HTTP 400 `DUPLICATE_INVOICE_NUMBER`. While documented in PayPal REST API documentation, this was not empirically triggered or tested during the live spike.
-3. **PayPal-Request-Id Idempotency Header Behavior**:
-   - Assumption: Including `PayPal-Request-Id` on POST requests guarantees network-level idempotency and prevents duplicate draft or send operations on network timeouts. Not verified under network failure conditions during the live spike.
-4. **Webhook Retry Cadence & Behavior**:
-   - Assumption: PayPal retries unacknowledged (non-2xx) webhooks exponentially over several days. Not verified live, as the spike webhook listener acknowledged incoming events immediately with HTTP 200.
-5. **Subscriptions Capture 404 Hypothesis**:
+2. **Webhook Retry Cadence & Behavior**:
+   - Assumption: PayPal retries unacknowledged (non-2xx) webhooks exponentially over several days. Not verified live, as the webhook listener acknowledged incoming events immediately with HTTP 200.
+3. **Subscriptions Capture 404 Hypothesis**:
    - In Step 2 of the spike, `POST /v1/billing/subscriptions/{id}/capture` returned HTTP 404 `RESOURCE_NOT_FOUND` (`INVALID_RESOURCE_ID`). The hypothesis that this was solely due to the subscription being in `APPROVAL_PENDING` remains an unverified hypothesis.
+
+### 6.3 Observed Live Sandbox Behavior (2026-10-24 & 2026-10-25)
+
+1. **Create Draft (`POST /v2/invoicing/invoices`)**:
+   - Status: HTTP 201 Created.
+   - Response headers: `PayPal-Request-Id` acknowledged.
+   - Body: `{ "rel": "self", "href": "https://api.sandbox.paypal.com/v2/invoicing/invoices/INV2-...", "method": "GET" }`. Top-level `id` is not returned; parsed from the terminal URL segment. Amount calculation is performed server-side by PayPal based on line items (`quantity`, `unit_amount`, `unit_of_measure: "QUANTITY"`).
+
+2. **GET Invoice (`GET /v2/invoicing/invoices/{id}`)**:
+   - Status: HTTP 200 OK.
+   - Response contains full invoice resource (`id`, `status`, `detail`, `amount`, `primary_recipients`, `items`).
+   - When `status === 'PAID'`, the payload includes `payments`:
+     - `payments.paid_amount`: `{ "currency_code": "USD", "value": "..." }`
+     - `payments.transactions[0].payment_id`: PayPal real payment transaction ID (e.g., `6H330877B17099713`, `8SS88180AC442492R`).
+     - `payments.transactions[0].payment_date`: transaction settlement date.
+
+3. **Send Invoice (`POST /v2/invoicing/invoices/{id}/send`)**:
+   - Status: HTTP 200 OK.
+   - Response contains hosted payer URL: `{ "rel": "payer-view", "href": "https://www.sandbox.paypal.com/invoice/p/#INV2-...", "method": "GET" }`.
+   - Transitions PayPal invoice state from `DRAFT` to `SENT`.
+   - Security rule: never retried on network timeouts because PayPal will re-email the recipient.
+
+4. **Webhook Payload Structure (`INVOICING.INVOICE.PAID`)**:
+   - Key structure (keys and nesting only):
+     ```text
+     root
+     ├── id
+     ├── event_version
+     ├── create_time
+     ├── resource_type
+     ├── event_type
+     ├── summary
+     ├── resource
+     │   └── invoice
+     │       ├── id                          <-- Real invoice ID
+     │       ├── status
+     │       ├── amount (currency_code, value, breakdown)
+     │       ├── due_amount
+     │       ├── configuration
+     │       ├── detail (invoice_number, invoice_date, note, etc.)
+     │       ├── invoicer (name)
+     │       ├── items
+     │       ├── links
+     │       ├── payments
+     │       │   ├── paid_amount (currency_code, value)
+     │       │   └── transactions[]
+     │       │       └── [0]
+     │       │           ├── amount
+     │       │           ├── method
+     │       │           ├── payment_date
+     │       │           ├── payment_date_time
+     │       │           ├── payment_id      <-- Real payment transaction ID
+     │       │           ├── transaction_status
+     │       │           ├── transaction_type
+     │       │           └── type
+     │       ├── primary_recipients[]
+     │       ├── settings
+     │       └── unilateral
+     └── links[]
+     ```
+   - Crucial architectural difference from API mock specs: In real PayPal Invoicing v2 webhooks, all invoice fields are nested under `resource.invoice` (not directly on `resource`).
+
+5. **Webhook Delivery Latency**:
+   - Empirical latency observed live across sessions: ~23 seconds from buyer checkout completion at PayPal hosted checkout to webhook reception at the ngrok ingestion endpoint.
+
+6. **Reconciliation & Settlement Interplay**:
+   - Background reconciliation polls cases in `TOKEN_ISSUED` or `EXECUTED` older than 2 minutes.
+   - If the payer completes payment after 2 minutes, reconciliation ticks first, extracts the real `payments.transactions[0].payment_id` from the GET invoice response, transitions the case to `SETTLED`, and writes `RECONCILED` with `settlementTxnId`. When the webhook event arrives shortly after, it idempotently acknowledges the already-`SETTLED` case and transitions the webhook event to `PROCESSED` without writing duplicate ledger entries.
+   - If the payer completes payment in under 2 minutes, the webhook directly settles the case, writing `SETTLED` to the ledger with the real transaction ID.
+
+7. **Ledger Action Name Correction**:
+   - Live audit ledger inspections confirm that single-use action tokens are recorded with `action_type = 'TOKEN_ISSUED'` upon generation and `TOKEN_CONSUMED` upon execution. Earlier references to `TOKEN_MINTED` were corrected.
 
 ---
 

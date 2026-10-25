@@ -147,23 +147,20 @@ To test live execution against PayPal Invoicing v2 (sandbox) with real payment a
 
 ## Observed PayPal Sandbox Behavior
 
-### Verified (Empirically Proven by Spike)
+### Verified (Empirically Proven by Spike & Live Probes)
 1. **OAuth 2.0 Client Credentials Grant**: `POST /v1/oauth2/token` with `grant_type=client_credentials` returns HTTP 200 with Bearer token, `expires_in` (~31,428s), and required scopes (`https://uri.paypal.com/services/invoicing`, `https://uri.paypal.com/services/applications/webhooks`).
 2. **Draft Invoice Creation Response Shape**: `POST /v2/invoicing/invoices` returns HTTP 201 Created with `{ "rel": "self", "href": "https://api.sandbox.paypal.com/v2/invoicing/invoices/INV2-...", "method": "GET" }`. The invoice ID is parsed from the terminal segment of `href`.
 3. **Send Invoice Response Shape**: `POST /v2/invoicing/invoices/{id}/send` returns HTTP 200 OK with `{ "href": "https://www.sandbox.paypal.com/invoice/p/#INV2-...", "rel": "payer-view", "method": "GET" }`.
-4. **India Recipient Invoicing Restriction (`INR_FOREIGN_CURRENCY_BLOCKED`)**: Sending an invoice to an Indian recipient account returned:
-   - HTTP 406 MEDIA_TYPE_NOT_ACCEPTABLE
-   - issue `INR_FOREIGN_CURRENCY_BLOCKED`
-   - "unable to send invoices to customers within India"
+4. **India Recipient Invoicing Restriction (`INR_FOREIGN_CURRENCY_BLOCKED`)**: Sending an invoice to an Indian recipient account returned HTTP 406 MEDIA_TYPE_NOT_ACCEPTABLE with issue `INR_FOREIGN_CURRENCY_BLOCKED`.
 5. **Real Sandbox Buyer Settlement Flow**: Buyer login and payment at the hosted invoice URL transitions status to `PAID` with transaction type `SALE` and status `SUCCESS`.
 6. **Webhook Signature Verification**: `POST /v1/notifications/verify-webhook-signature` returns HTTP 200 `{ "verification_status": "SUCCESS" }` for legitimate `INVOICING.INVOICE.PAID` payloads.
+7. **Duplicate Invoice Number Behavior (Verified 2026-10-25)**: Sending an existing `detail.invoice_number` triggers HTTP 422 UNPROCESSABLE_ENTITY with issue `DUPLICATE_INVOICE_NUMBER`.
+8. **PayPal-Request-Id Behavior (Verified 2026-10-25)**: PayPal Invoicing v2 draft creation does not provide idempotency via `PayPal-Request-Id`: with explicit invoice number it fails with 422 `DUPLICATE_INVOICE_NUMBER`; without invoice number it creates a second distinct invoice. Idempotency is enforced by Meridian's deterministic `MER-<shortHex>` numbers.
 
 ### Unverified Assumptions & Inferences (Not Observed Live)
 1. **Regulatory Root Cause Inference (RBI Regulations)**: The attribution of PayPal's `INR_FOREIGN_CURRENCY_BLOCKED` restriction to Reserve Bank of India (RBI) regulations is an external domain inference, not an empirical statement from the API response payload.
-2. **Duplicate Invoice Number Behavior**: Assumption that supplying an existing `detail.invoice_number` triggers HTTP 400 `DUPLICATE_INVOICE_NUMBER`.
-3. **PayPal-Request-Id Behavior**: Assumption that `PayPal-Request-Id` guarantees idempotency on POST retry under network dropouts.
-4. **Webhook Retry Behavior**: Assumption that PayPal retries unacknowledged non-2xx webhooks exponentially over multiple days.
-5. **Subscriptions 404 Capture Hypothesis**: Hypothesis that Step 2's HTTP 404 on capture was solely due to `APPROVAL_PENDING` status.
+2. **Webhook Retry Behavior**: Assumption that PayPal retries unacknowledged non-2xx webhooks exponentially over multiple days.
+3. **Subscriptions 404 Capture Hypothesis**: Hypothesis that Step 2's HTTP 404 on capture was solely due to `APPROVAL_PENDING` status.
 
 For deep architectural and security specifications, see:
 - [LEDGER_SPEC.md](docs/LEDGER_SPEC.md) — Tamper-evident hash-chained ledger specification.
