@@ -224,7 +224,7 @@ async function main() {
   console.log(`Case ID:              ${caseId}`);
   console.log(`Draft/Invoice ID:     ${draftInvoiceId}`);
   console.log(`Recipient / Buyer:    ${buyerEmail}`);
-  console.log(`Amount:               $15.00 USD`);
+  console.log(`Amount:               $${requestedAmount} USD`);
   console.log(`Status:               ${caseDetail.case?.status}`);
   console.log(`\nHosted Payment URL:`);
   console.log(`  ${payerViewUrl}\n`);
