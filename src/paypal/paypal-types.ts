@@ -18,6 +18,8 @@ export interface PaypalInvoiceDetails {
     unitAmount: string;
   }>;
   payerViewUrl?: string;
+  paymentId?: string | null;
+  paidAmount?: string | null;
   raw: unknown;
 }
 

@@ -58,6 +58,21 @@ interface PaypalInvoiceResponse {
   };
   items?: InvoiceItemResponse[];
   links?: InvoiceLink[];
+  payments?: {
+    paid_amount?: {
+      currency_code?: string;
+      value?: string;
+    };
+    transactions?: Array<{
+      payment_id?: string;
+      payment_date?: string;
+      amount?: { currency_code?: string; value?: string };
+      method?: string;
+      type?: string;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  };
   [key: string]: unknown;
 }
 
@@ -291,6 +306,9 @@ export class PaypalClient {
           data.links?.find((l) => l.rel === 'payer-view')?.href ||
           `https://www.sandbox.paypal.com/invoice/p/#${invoiceId}`;
 
+        const paymentId = data.payments?.transactions?.[0]?.payment_id || null;
+        const paidAmount = data.payments?.paid_amount?.value || null;
+
         return {
           id: data.id || invoiceId,
           status: data.status || 'UNKNOWN',
@@ -300,6 +318,8 @@ export class PaypalClient {
           totalAmount: data.amount?.value || '0.00',
           items,
           payerViewUrl,
+          paymentId,
+          paidAmount,
           raw: redactSecrets(data),
         };
       } catch (err) {

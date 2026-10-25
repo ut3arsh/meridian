@@ -381,9 +381,10 @@ export async function reconcileLaggingCasesOnce(
             await acquireDispatchLocks(tx, caseRow.agentId, caseRow.recipientEmail);
 
             const settledAmount = new Prisma.Decimal(invoice.totalAmount);
+            const realPaymentId = invoice.paymentId ?? null;
 
             await transitionCase(tx, caseRow.id, 'EXECUTED', 'SETTLED', {
-              settlementTxnId: `RECONCILED-${caseRow.draftInvoiceId}`,
+              settlementTxnId: realPaymentId,
               settledAmount,
               settledAt: new Date(),
             });
@@ -400,6 +401,8 @@ export async function reconcileLaggingCasesOnce(
                   to: 'SETTLED',
                   paypalStatus,
                   draftInvoiceId: caseRow.draftInvoiceId,
+                  settlementTxnId: realPaymentId,
+                  ...(realPaymentId === null ? { reason: 'PAYPAL_PROVIDED_NO_PAYMENT_ID' } : {}),
                 },
               },
               tx
