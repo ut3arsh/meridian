@@ -4,7 +4,6 @@ import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createApp } from '../../src/app.js';
 import { prisma } from '../../src/db/prisma.js';
 import { truncateTables } from '../setup/db-helper.js';
@@ -13,9 +12,6 @@ import {
   reconcileLaggingCasesOnce,
 } from '../../src/services/webhook.service.js';
 import { verifyChain } from '../../src/services/ledger.service.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 describe('Webhook Ingestion, Settlement, and Reconciliation Integration Tests', () => {
   let mockAgent: MockAgent;
@@ -91,7 +87,7 @@ describe('Webhook Ingestion, Settlement, and Reconciliation Integration Tests', 
     currency: string = 'USD',
     paymentId: string = '6H330877B17099713'
   ) {
-    const fixturePath = path.resolve(__dirname, '../fixtures/paypal/invoicing-invoice-paid.real.json');
+    const fixturePath = path.resolve(process.cwd(), 'tests/fixtures/paypal/invoicing-invoice-paid.real.json');
     const raw = fs.readFileSync(fixturePath, 'utf8');
     const fixture = JSON.parse(raw);
 

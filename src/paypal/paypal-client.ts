@@ -382,6 +382,25 @@ export class PaypalClient {
   }
 
   /**
+   * Deletes a draft invoice from PayPal.
+   */
+  async deleteInvoice(invoiceId: string): Promise<boolean> {
+    const token = await this.getAccessToken();
+    const url = `${this.baseUrl}/v2/invoicing/invoices/${encodeURIComponent(invoiceId)}`;
+
+    const response = await fetch(url, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+
+    return response.status === 204 || response.status === 200;
+  }
+
+  /**
    * Cryptographically verifies PayPal webhook authenticity.
    */
   async verifyWebhookSignature(

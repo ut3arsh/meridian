@@ -114,6 +114,8 @@ async function main() {
   const idempotencyKey = `idemp-sandbox-${Date.now()}`;
   console.log(`Submitting L2 case with idempotencyKey: ${idempotencyKey}...`);
 
+  const requestedAmount = process.argv[2] || process.env.SANDBOX_CASE_AMOUNT || '12.00';
+
   const createRes = await fetch(`${apiBase}/api/cases`, {
     method: 'POST',
     headers: {
@@ -121,9 +123,10 @@ async function main() {
       'X-Agent-Key': agentKey,
       'Idempotency-Key': idempotencyKey,
     },
+
     body: JSON.stringify({
       recipientEmail: buyerEmail,
-      amount: '15.00',
+      amount: requestedAmount,
       currency: 'USD',
       intentSummary: 'Meridian Sandbox End-to-End Invoice Verification',
       confidence: 0.95,
@@ -131,7 +134,7 @@ async function main() {
         {
           name: 'Sandbox Verification Service',
           quantity: 1,
-          unitAmount: '15.00',
+          unitAmount: requestedAmount,
         },
       ],
     }),
