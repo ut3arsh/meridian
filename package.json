@@ -20,7 +20,8 @@
     "step3b:check": "tsx spike/step3b-real-payment.ts --check",
     "step4": "tsx spike/step4-webhook-listener.ts",
     "tunnel": "localtunnel --port 3000",
-    "e2e:sandbox": "tsx scripts/e2e-sandbox.ts"
+    "e2e:sandbox": "tsx scripts/e2e-sandbox.ts",
+    "probe:sandbox": "tsx scripts/probe-paypal-assumptions.ts"
   },
   "keywords": [
     "paypal",
