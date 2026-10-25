@@ -74,6 +74,10 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): z.infer<ty
   return parsed.data;
 }
 
-export const env = parseEnv(process.env);
+export const env = parseEnv(
+  process.env.NODE_ENV === 'test'
+    ? { ...process.env, PAYPAL_DISPATCH_ENABLED: 'false' }
+    : process.env
+);
 export type Env = z.infer<typeof envSchema>;
 

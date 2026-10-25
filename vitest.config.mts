@@ -8,5 +8,6 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     exclude: ['dist/**', 'node_modules/**'],
     globalSetup: ['./tests/setup/global-setup.ts'],
+    setupFiles: ['./tests/setup/test-env.ts'],
   },
 });
