@@ -466,10 +466,10 @@ describe('Webhook Ingestion, Settlement, and Reconciliation Integration Tests', 
   });
 
   it('reconciliation when PayPal provides no payment id: stores NULL and records reason in ledger payload', async () => {
-    const threeMinutesAgo = new Date(Date.now() - 3 * 60 * 1000);
+    const elevenMinutesAgo = new Date(Date.now() - 11 * 60 * 1000);
     const caseExecuted = await createExecutedCase({
       status: 'EXECUTED',
-      createdAt: threeMinutesAgo,
+      createdAt: elevenMinutesAgo,
     });
 
     const mockPool = mockAgent.get(baseUrl);

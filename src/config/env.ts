@@ -36,6 +36,7 @@ const envSchema = z.object({
   PAYPAL_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
   ACTION_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   WEBHOOK_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(15000),
+  RECONCILE_GRACE_SECONDS: z.coerce.number().int().positive().default(120),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production') {
     if (data.ADMIN_API_KEY.length < 32 || data.ADMIN_API_KEY.toLowerCase().includes('change-me')) {

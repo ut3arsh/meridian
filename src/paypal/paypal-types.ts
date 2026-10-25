@@ -20,6 +20,7 @@ export interface PaypalInvoiceDetails {
   payerViewUrl?: string;
   paymentId?: string | null;
   paidAmount?: string | null;
+  paymentDateTime?: string | null;
   raw: unknown;
 }
 

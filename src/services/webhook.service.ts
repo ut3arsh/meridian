@@ -275,6 +275,8 @@ export async function processWebhookEventsOnce(): Promise<{
                   settledAmount: paidAmountDecimal.toFixed(2),
                   settledAt: new Date(paymentDate).toISOString(),
                   draftInvoiceId,
+                  source: 'WEBHOOK',
+                  webhookEventId: event.paypalEventId,
                 },
               },
               tx
@@ -376,17 +378,50 @@ export async function reconcileLaggingCasesOnce(
         caseRow.status === 'EXECUTED' &&
         (paypalStatus === 'PAID' || paypalStatus === 'MARKED_AS_PAID')
       ) {
+        // Reconcile grace window:
+        // Settle a PAID invoice only when payments.transactions[0].payment_date_time is older than grace window
+        // (if missing, wait until case has been EXECUTED for 10 minutes).
+        const rawPayments = (invoice.raw as Record<string, unknown> | undefined)?.payments as
+          | { transactions?: Array<{ payment_date_time?: string; payment_date?: string }> }
+          | undefined;
+        const rawTxn = rawPayments?.transactions?.[0];
+        const paymentDateTimeStr =
+          invoice.paymentDateTime || rawTxn?.payment_date_time || rawTxn?.payment_date || null;
+
+        if (paymentDateTimeStr) {
+          const paymentTimeMs = new Date(paymentDateTimeStr).getTime();
+          if (!isNaN(paymentTimeMs)) {
+            const elapsedSeconds = (Date.now() - paymentTimeMs) / 1000;
+            if (elapsedSeconds < env.RECONCILE_GRACE_SECONDS) {
+              // Inside grace window, wait for webhook to settle
+              continue;
+            }
+          }
+        } else {
+          // payments.transactions[0].payment_date_time missing: wait until EXECUTED for 10 minutes
+          const executedEntry = await prisma.auditLedgerEntry.findFirst({
+            where: { caseId: caseRow.id, status: 'EXECUTED' },
+            orderBy: { recordedAt: 'asc' },
+          });
+          const executedTimeMs = executedEntry?.recordedAt?.getTime() ?? caseRow.createdAt.getTime();
+          const elapsedSeconds = (Date.now() - executedTimeMs) / 1000;
+          if (elapsedSeconds < 10 * 60) {
+            continue;
+          }
+        }
+
         await prisma.$transaction(
           async (tx) => {
             await acquireDispatchLocks(tx, caseRow.agentId, caseRow.recipientEmail);
 
             const settledAmount = new Prisma.Decimal(invoice.totalAmount);
             const realPaymentId = invoice.paymentId ?? null;
+            const settledAt = paymentDateTimeStr ? new Date(paymentDateTimeStr) : new Date();
 
             await transitionCase(tx, caseRow.id, 'EXECUTED', 'SETTLED', {
               settlementTxnId: realPaymentId,
               settledAmount,
-              settledAt: new Date(),
+              settledAt,
             });
 
             await appendEntry(
@@ -402,6 +437,7 @@ export async function reconcileLaggingCasesOnce(
                   paypalStatus,
                   draftInvoiceId: caseRow.draftInvoiceId,
                   settlementTxnId: realPaymentId,
+                  source: 'RECONCILIATION',
                   ...(realPaymentId === null ? { reason: 'PAYPAL_PROVIDED_NO_PAYMENT_ID' } : {}),
                 },
               },

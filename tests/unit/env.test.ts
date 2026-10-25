@@ -86,6 +86,7 @@ describe('Environment Variable Validation (env.ts)', () => {
     expect(parsedDefault.PAYPAL_REQUEST_TIMEOUT_MS).toBe(15000);
     expect(parsedDefault.ACTION_TOKEN_TTL_SECONDS).toBe(300);
     expect(parsedDefault.WEBHOOK_WORKER_INTERVAL_MS).toBe(15000);
+    expect(parsedDefault.RECONCILE_GRACE_SECONDS).toBe(120);
 
     const parsedEnabled = parseEnv({
       ...baseValidEnv,
