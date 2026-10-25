@@ -1,0 +1,147 @@
+{
+  "_capturedAt": "2026-10-24",
+  "_source": "live sandbox",
+  "id": "WH-8BB52186RB779731K-8RV84974SP908313A",
+  "event_version": "1.0",
+  "create_time": "2026-10-24T10:48:47.841Z",
+  "resource_type": "invoices",
+  "event_type": "INVOICING.INVOICE.PAID",
+  "summary": "An invoice is paid, partially paid, or payment is made and is pending.",
+  "resource": {
+    "invoice": {
+      "id": "INV2-U6FS-TC4V-BAU5-MZD7",
+      "status": "PAID",
+      "amount": {
+        "currency_code": "USD",
+        "value": "15.00",
+        "breakdown": {
+          "item_total": {
+            "currency_code": "USD",
+            "value": "15.00"
+          },
+          "tax_total": {
+            "currency_code": "USD",
+            "value": "0.00"
+          },
+          "discount": {
+            "invoice_discount": {
+              "amount": {
+                "currency_code": "USD",
+                "value": "0.00"
+              }
+            },
+            "item_discount": {
+              "currency_code": "USD",
+              "value": "0.00"
+            }
+          }
+        }
+      },
+      "due_amount": {
+        "currency_code": "USD",
+        "value": "0.00"
+      },
+      "configuration": {
+        "allow_only_pay_by_bank": false,
+        "allow_tip": false,
+        "allow_vba_payments": false,
+        "save_item_for_future": true,
+        "tax_calculated_after_discount": true,
+        "tax_inclusive": false,
+        "template_id": "TEMP-8U310504U8243912C"
+      },
+      "detail": {
+        "archived": false,
+        "caller_type": "API_V2_INVOICE",
+        "category_code": "SHIPPABLE",
+        "create_time": "2026-10-24T10:31:22Z",
+        "created_by_flow": "REGULAR_SINGLE",
+        "currency_code": "USD",
+        "first_sent_time": "2026-10-24T10:31:25Z",
+        "group_draft": false,
+        "invoice_date": "2026-10-24",
+        "invoice_number": "MER-C063BDA56A23",
+        "invoicer_view_url": "https://www.sandbox.paypal.com/invoice/details/INV2-U6FS-TC4V-BAU5-MZD7",
+        "last_sent_time": "2026-10-24T10:31:25Z",
+        "last_update_time": "2026-10-24T10:48:36Z",
+        "metadata": {
+          "spam_info": {}
+        },
+        "note": "Meridian Sandbox End-to-End Invoice Verification",
+        "payment_term": {
+          "term_type": "NO_DUE_DATE"
+        },
+        "recipient_view_url": "https://www.sandbox.paypal.com/invoice/p/#U6FSTC4VBAU5MZD7",
+        "viewed_by_recipient": false
+      },
+      "invoicer": {
+        "name": {
+          "full_name": "Meridian Clearinghouse",
+          "given_name": "Meridian",
+          "surname": "Clearinghouse"
+        }
+      },
+      "items": [
+        {
+          "id": "ITEM-2LV88975U4044305A",
+          "name": "Sandbox Verification Service",
+          "quantity": "1",
+          "unit_amount": {
+            "currency_code": "USD",
+            "value": "15.00"
+          },
+          "unit_of_measure": "QUANTITY"
+        }
+      ],
+      "links": [
+        {
+          "href": "https://api.sandbox.paypal.com/v2/invoicing/invoices/INV2-U6FS-TC4V-BAU5-MZD7",
+          "method": "GET",
+          "rel": "self"
+        }
+      ],
+      "payments": {
+        "paid_amount": {
+          "currency_code": "USD",
+          "value": "15.00"
+        },
+        "transactions": [
+          {
+            "amount": {
+              "currency_code": "USD",
+              "value": "15.00"
+            },
+            "method": "PAYPAL",
+            "payment_date": "2026-10-24",
+            "payment_date_time": "2026-10-24T03:48:36Z",
+            "payment_id": "6H330877B17099713",
+            "transaction_status": "SUCCESS",
+            "transaction_type": "SALE",
+            "type": "PAYPAL"
+          }
+        ]
+      },
+      "primary_recipients": [
+        {
+          "billing_info": {
+            "email_address": "buyer@example.com"
+          }
+        }
+      ],
+      "settings": {},
+      "unilateral": false
+    }
+  },
+  "links": [
+    {
+      "href": "https://api.sandbox.paypal.com/v1/notifications/webhooks-events/WH-8BB52186RB779731K-8RV84974SP908313A",
+      "method": "GET",
+      "rel": "self"
+    },
+    {
+      "href": "https://api.sandbox.paypal.com/v1/notifications/webhooks-events/WH-8BB52186RB779731K-8RV84974SP908313A/resend",
+      "method": "POST",
+      "rel": "resend"
+    }
+  ]
+}
