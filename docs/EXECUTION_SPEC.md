@@ -222,7 +222,7 @@ Every worker tick also inspects cases in `TOKEN_ISSUED` or `EXECUTED` older than
      - Issue: `INR_FOREIGN_CURRENCY_BLOCKED`
      - Description: `"We're unable to send invoices to customers within India. You can still send PayPal invoices to international customers outside of India."`
 5. **Real Sandbox Buyer Settlement Flow**:
-   - Invoicing a US sandbox buyer (`sb-a9y7k53297871@personal.example.com`), having the buyer log in at the hosted payer view URL (`/invoice/p/#INV2-...`) and complete checkout, transitioned the invoice status to `PAID` with transaction type `SALE` and status `SUCCESS`.
+   - Invoicing a US sandbox buyer (`buyer@personal.example.com`), having the buyer log in at the hosted payer view URL (`/invoice/p/#INV2-...`) and complete checkout, transitioned the invoice status to `PAID` with transaction type `SALE` and status `SUCCESS`.
 6. **Webhook Signature Verification**:
    - Live `INVOICING.INVOICE.PAID` webhook event emitted by sandbox and delivered via ngrok tunnel.
    - Calling `POST /v1/notifications/verify-webhook-signature` with `auth_algo`, `cert_url`, `transmission_id`, `transmission_sig`, `transmission_time`, `webhook_id`, and `webhook_event` returns HTTP 200 with `{ "verification_status": "SUCCESS" }`.

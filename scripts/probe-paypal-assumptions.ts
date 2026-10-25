@@ -7,7 +7,7 @@ dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 const baseUrl = process.env.PAYPAL_BASE_URL || 'https://api-m.sandbox.paypal.com';
 const clientId = process.env.PAYPAL_CLIENT_ID;
 const clientSecret = process.env.PAYPAL_CLIENT_SECRET;
-const buyerEmail = process.env.SANDBOX_BUYER_EMAIL || 'sb-a9y7k53297871@personal.example.com';
+const buyerEmail = process.env.SANDBOX_BUYER_EMAIL || 'buyer@personal.example.com';
 
 // Refuse to run against non-sandbox
 if (!baseUrl.toLowerCase().includes('sandbox.paypal.com')) {

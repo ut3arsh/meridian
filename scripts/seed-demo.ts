@@ -42,7 +42,7 @@ interface CounterpartySeedDef {
 async function main() {
   console.log('Seeding demo counterparties and agents...');
 
-  const buyerEmail = (process.env.SANDBOX_BUYER_EMAIL || 'sb-a9y7k53297871@personal.example.com').toLowerCase().trim();
+  const buyerEmail = (process.env.SANDBOX_BUYER_EMAIL || 'buyer@personal.example.com').toLowerCase().trim();
 
   const COUNTERPARTIES: CounterpartySeedDef[] = [
     {

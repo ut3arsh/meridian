@@ -647,9 +647,9 @@ Create and send an invoice addressed to `SANDBOX_BUYER_EMAIL` (`sb-24rvg53292156
 
 ---
 
-### 3b.3 Live Invoice Creation with US Sandbox Buyer (`sb-a9y7k53297871@personal.example.com`)
+### 3b.3 Live Invoice Creation with US Sandbox Buyer (`buyer@personal.example.com`)
 - **Invoice Number:** `INV-REAL-1791731935487`
-- **Recipient:** `sb-a9y7k53297871@personal.example.com`
+- **Recipient:** `buyer@personal.example.com`
 - **Invoice ID:** `INV2-3LDT-6ZL7-9K5P-GXBC`
 - **Amount Due:** `10.00 USD`
 - **Draft Creation (POST /v2/invoicing/invoices):** `201 Created`
