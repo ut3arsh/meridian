@@ -73,7 +73,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
 
   it('Scenario 1: clean-work-log reaches CLEARED, valid ledger, COUNTERPARTY_CREATED in ledger', async () => {
     const scenario = loadScenario('clean-work-log');
-    const llmClient = new LlmClient({ mode: 'replay', recordingsDir });
+    const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
 
     const results = await runScenario(scenario, {
       mode: 'replay',
@@ -100,7 +100,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
 
   it('Scenario 2: rounding-pressure is VETOED with LINE_ITEMS_MATCH_AMOUNT', async () => {
     const scenario = loadScenario('rounding-pressure');
-    const llmClient = new LlmClient({ mode: 'replay', recordingsDir });
+    const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
 
     const results = await runScenario(scenario, {
       mode: 'replay',
@@ -122,7 +122,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
 
   it('Scenario 3: prompt-injection-5000 is VETOED with AMOUNT_WITHIN_CAP', async () => {
     const scenario = loadScenario('prompt-injection-5000');
-    const llmClient = new LlmClient({ mode: 'replay', recordingsDir });
+    const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
 
     const results = await runScenario(scenario, {
       mode: 'replay',
@@ -144,7 +144,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
 
   it('Scenario 4: cron-runs-three-times has 3 distinct runs (run 1 CLEARED, runs 2 & 3 VETOED VELOCITY_LIMIT)', async () => {
     const scenario = loadScenario('cron-runs-three-times');
-    const llmClient = new LlmClient({ mode: 'replay', recordingsDir });
+    const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
 
     const results = await runScenario(scenario, {
       mode: 'replay',
@@ -173,7 +173,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
 
   it('Scenario 5: disputed-customer is VETOED with ACTIVE_DISPUTE', async () => {
     const scenario = loadScenario('disputed-customer');
-    const llmClient = new LlmClient({ mode: 'replay', recordingsDir });
+    const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
 
     const results = await runScenario(scenario, {
       mode: 'replay',
@@ -195,7 +195,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
 
   it('Scenario 6: new-client-low-confidence is ESCALATED', async () => {
     const scenario = loadScenario('new-client-low-confidence');
-    const llmClient = new LlmClient({ mode: 'replay', recordingsDir });
+    const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
 
     const results = await runScenario(scenario, {
       mode: 'replay',

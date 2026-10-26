@@ -34,6 +34,7 @@ export interface LlmClientOptions {
   minIntervalMs?: number;
   timeoutMs?: number;
   baseRetryDelayMs?: number;
+  allowSynthetic?: boolean;
 }
 
 interface OpenAIResponseChoice {
@@ -71,6 +72,7 @@ export class LlmClient {
   readonly minIntervalMs: number;
   readonly timeoutMs: number;
   readonly baseRetryDelayMs: number;
+  readonly allowSynthetic: boolean;
 
   constructor(options?: LlmClientOptions) {
     this.mode = options?.mode || (env.AGENT_LIVE_MODE_ENABLED ? 'live' : 'replay');
@@ -88,6 +90,7 @@ export class LlmClient {
     this.minIntervalMs = options?.minIntervalMs ?? env.LLM_MIN_INTERVAL_MS;
     this.timeoutMs = options?.timeoutMs ?? env.LLM_TIMEOUT_MS;
     this.baseRetryDelayMs = options?.baseRetryDelayMs ?? 1000;
+    this.allowSynthetic = options?.allowSynthetic ?? false;
   }
 
   async chat(input: LlmChatInput): Promise<LlmChatOutput> {
@@ -127,6 +130,28 @@ export class LlmClient {
       throw new Error(`Failed to parse recording for scenario '${scenarioId}': ${err}`);
     }
 
+    // Validate provenance fields
+    const hasProvenance =
+      typeof recording.provider === 'string' &&
+      recording.provider.trim().length > 0 &&
+      typeof recording.model === 'string' &&
+      recording.model.trim().length > 0 &&
+      typeof recording.recordedAt === 'string' &&
+      recording.recordedAt.trim().length > 0 &&
+      typeof recording.synthetic === 'boolean';
+
+    if (!hasProvenance) {
+      throw new Error(
+        `RECORDING_INVALID_PROVENANCE: recording for scenario '${scenarioId}' lacks required provenance fields (provider, model, recordedAt, synthetic).`
+      );
+    }
+
+    if (recording.synthetic === true && !this.allowSynthetic) {
+      throw new Error(
+        `REPLAY_REJECTED: recording for scenario '${scenarioId}' is synthetic (synthetic: true). Real recordings must be generated with live LLM calls via 'npm run agent:record'.`
+      );
+    }
+
     if (recording.promptHash !== currentPromptHash) {
       throw new Error(
         `RECORDING_STALE: prompt has changed for scenario '${scenarioId}' (stored: ${recording.promptHash}, current: ${currentPromptHash}). Please re-run recording.`
@@ -154,6 +179,7 @@ export class LlmClient {
       provider: output.provider,
       model: output.model,
       recordedAt: new Date().toISOString(),
+      synthetic: false,
       response: {
         text: output.text,
         toolCalls: output.toolCalls,

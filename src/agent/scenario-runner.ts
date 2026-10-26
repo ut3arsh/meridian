@@ -11,6 +11,7 @@ export interface RunScenarioOptions {
   agentApiKey?: string;
   adminApiKey?: string;
   llmClient?: LlmClient;
+  allowSynthetic?: boolean;
 }
 
 export async function runScenario(
@@ -22,7 +23,12 @@ export async function runScenario(
   const baseUrl = (options?.baseUrl || 'http://127.0.0.1:3000').replace(/\/+$/, '');
   const agentApiKey = options?.agentApiKey || process.env.AGENT_API_KEY || '';
   const adminApiKey = options?.adminApiKey || process.env.ADMIN_API_KEY || '';
-  const llmClient = options?.llmClient || new LlmClient({ mode: mode === 'record' ? 'record' : mode });
+  const llmClient =
+    options?.llmClient ||
+    new LlmClient({
+      mode: mode === 'record' ? 'record' : mode,
+      allowSynthetic: options?.allowSynthetic ?? false,
+    });
 
   const totalRuns = scenario.runs || 1;
   const results: AgentRunResult[] = [];

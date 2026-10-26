@@ -49,6 +49,7 @@ export interface LlmRecording {
   provider: string;
   model: string;
   recordedAt: string;
+  synthetic: boolean;
   response: {
     text?: string;
     toolCalls: ToolCall[];

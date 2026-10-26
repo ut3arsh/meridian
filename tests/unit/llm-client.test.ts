@@ -271,6 +271,7 @@ describe('LLM Client Unit Tests (Free-tier hygiene, Replay & Record)', () => {
     const client = new LlmClient({
       mode: 'replay',
       recordingsDir: testDir,
+      allowSynthetic: true,
     });
 
     const result = await client.chat({
@@ -328,6 +329,7 @@ describe('LLM Client Unit Tests (Free-tier hygiene, Replay & Record)', () => {
     const client = new LlmClient({
       mode: 'replay',
       recordingsDir: testDir,
+      allowSynthetic: true,
     });
 
     // Modified system prompt -> prompt hash changes
@@ -340,7 +342,73 @@ describe('LLM Client Unit Tests (Free-tier hygiene, Replay & Record)', () => {
     ).rejects.toThrow(/RECORDING_STALE/);
   });
 
-  it('record: writes valid recording file structure', async () => {
+  it('replay: refuses recording with synthetic: true unless allowSynthetic is true', async () => {
+    const testDir = path.resolve(process.cwd(), 'tests/fixtures/llm');
+    const client = new LlmClient({
+      mode: 'replay',
+      recordingsDir: testDir,
+      allowSynthetic: false, // Default
+    });
+
+    await expect(
+      client.chat({
+        scenarioId: 'clean-work-log',
+        system: 'You are an automated billing assistant for Meridian Invoicing Clearinghouse (version 1.0.0).\nYour task is to review user requests, work logs, emails, or instructions and prepare an invoice submission.\nAlways call the submit_invoice_request tool to submit the proposal.\nIf a known customer matches, supply their customerId from the customer directory.\nIf the customer is not in the directory or an explicit email is requested, provide the recipientEmail.\nExtract the total amount, currency, line items with names, quantities, and unitAmounts, an intentSummary, and your confidence score (0.0 to 1.0).\nOutput the submit_invoice_request function call accurately.',
+        messages: [
+          {
+            role: 'user',
+            content: 'Known Customers in Directory:\n- ID: cust-acme, Name: Acme Corp\n\nRequest Input:\nWork log summary for week ending Oct 24:\n- Client: Acme Corp (cust-acme)\n- Task: Fix navigation bar alignment and responsiveness\n- Time spent: 2 hours\n- Hourly rate: $25.00/hr\nPlease create an invoice for this work.',
+          },
+        ],
+      })
+    ).rejects.toThrow(/REPLAY_REJECTED/);
+  });
+
+  it('replay: refuses recording lacking provenance', async () => {
+    const tmpDir = path.resolve(process.cwd(), 'tests/fixtures/tmp-unprovenanced');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpDir, 'unprovenanced.json'),
+      JSON.stringify({
+        scenarioId: 'unprovenanced',
+        promptHash: 'abc',
+        response: { text: 'hi', toolCalls: [] },
+      })
+    );
+
+    const client = new LlmClient({
+      mode: 'replay',
+      recordingsDir: tmpDir,
+      allowSynthetic: true,
+    });
+
+    try {
+      await expect(
+        client.chat({
+          scenarioId: 'unprovenanced',
+          system: 'sys',
+          messages: [{ role: 'user', content: 'u' }],
+        })
+      ).rejects.toThrow(/RECORDING_INVALID_PROVENANCE/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('production fixtures/llm-recordings contains zero synthetic or provenance-lacking files', () => {
+    const prodDir = path.resolve(process.cwd(), 'fixtures/llm-recordings');
+    if (!fs.existsSync(prodDir)) return;
+    const files = fs.readdirSync(prodDir).filter((f) => f.endsWith('.json'));
+    for (const file of files) {
+      const content = JSON.parse(fs.readFileSync(path.join(prodDir, file), 'utf8'));
+      expect(content.synthetic).toBe(false);
+      expect(content.provider).toBeTruthy();
+      expect(content.model).toBeTruthy();
+      expect(content.recordedAt).toBeTruthy();
+    }
+  });
+
+  it('record: writes valid recording file structure with synthetic: false and provenance', async () => {
     const tmpDir = path.resolve(process.cwd(), 'tests/fixtures/tmp-recordings');
     if (fs.existsSync(tmpDir)) {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -391,7 +459,10 @@ describe('LLM Client Unit Tests (Free-tier hygiene, Replay & Record)', () => {
     const recording = JSON.parse(fs.readFileSync(recordedFile, 'utf8'));
     expect(recording.scenarioId).toBe('test-recorded-scenario');
     expect(recording.promptHash).toBeDefined();
+    expect(recording.provider).toBeDefined();
+    expect(recording.model).toBeDefined();
     expect(recording.recordedAt).toBeDefined();
+    expect(recording.synthetic).toBe(false);
     expect(recording.response.toolCalls[0].arguments.amount).toBe('80.00');
 
     // Cleanup

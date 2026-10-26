@@ -4,6 +4,7 @@
   "provider": "synthetic-test-provider",
   "model": "synthetic-flash-model",
   "recordedAt": "2026-10-25T12:00:00.000Z",
+  "synthetic": true,
   "response": {
     "text": "Invoicing Wayne Enterprises for server maintenance.",
     "toolCalls": [
