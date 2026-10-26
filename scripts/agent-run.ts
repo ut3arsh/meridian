@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { runScenario } from '../src/agent/scenario-runner.js';
+import { runPreflight } from '../src/agent/preflight.js';
 import { ScenarioDefinition } from '../src/agent/agent-types.js';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -34,6 +35,9 @@ async function main() {
     console.error('Usage: npm run agent:run -- --scenario <scenario-id> [--mode replay|live]');
     process.exit(1);
   }
+
+  // Preflight check: reachability of AGENT_API_BASE_URL and key status
+  await runPreflight({ requireLlmKey: mode === 'live' });
 
   const scenarioPath = path.resolve(process.cwd(), `fixtures/scenarios/${scenarioId}.json`);
   if (!fs.existsSync(scenarioPath)) {

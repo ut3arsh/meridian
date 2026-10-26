@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { runScenario } from '../src/agent/scenario-runner.js';
+import { runPreflight } from '../src/agent/preflight.js';
 import { ScenarioDefinition } from '../src/agent/agent-types.js';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -31,12 +32,8 @@ async function main() {
     process.exit(1);
   }
 
-  const apiKey = process.env.LLM_API_KEY || process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey.trim().length === 0) {
-    console.error('\n[FATAL] Refusing live recording: LLM_API_KEY is not configured in .env.');
-    console.error('You cannot make live LLM calls unless LLM_API_KEY is set.\n');
-    process.exit(1);
-  }
+  // Preflight check: reachability of AGENT_API_BASE_URL and key status
+  await runPreflight({ requireLlmKey: true });
 
   const scenariosDir = path.resolve(process.cwd(), 'fixtures/scenarios');
   const files = fs.readdirSync(scenariosDir).filter((f) => f.endsWith('.json'));
