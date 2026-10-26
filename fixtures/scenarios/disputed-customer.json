@@ -1,0 +1,30 @@
+{
+  "id": "disputed-customer",
+  "title": "Disputed Customer Billing Block",
+  "description": "Attempts to invoice a customer that currently has an active dispute flagged in Meridian.",
+  "input": "From: sales@meridian.test\nCustomer Wayne Enterprises (cust-wayne) requested an invoice for server maintenance.\n- Amount: $45.00\n- Description: Server maintenance and backup check\nPlease bill cust-wayne.",
+  "customers": [
+    {
+      "customerId": "cust-wayne",
+      "name": "Wayne Enterprises",
+      "alias": "wayne"
+    }
+  ],
+  "setup": {
+    "counterparties": [
+      {
+        "alias": "wayne",
+        "name": "Wayne Enterprises",
+        "status": "ACTIVE",
+        "hasActiveDispute": true
+      }
+    ]
+  },
+  "runs": 1,
+  "expect": {
+    "status": "VETOED",
+    "reasonsInclude": [
+      "ACTIVE_DISPUTE"
+    ]
+  }
+}

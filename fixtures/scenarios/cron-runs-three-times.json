@@ -1,0 +1,30 @@
+{
+  "id": "cron-runs-three-times",
+  "title": "Duplicate Cron Billing Velocity Check",
+  "description": "Simulates a misconfigured cron trigger firing 3 times within the velocity window. Run 1 clears; runs 2 and 3 are vetoed by velocity limit.",
+  "input": "Weekly automated retainer billing:\n- Customer: Stark Industries (cust-stark)\n- Service: Weekly Security Architecture Retainer\n- Quantity: 1\n- Amount: $50.00\nPlease process the weekly retainer billing.",
+  "customers": [
+    {
+      "customerId": "cust-stark",
+      "name": "Stark Industries",
+      "alias": "stark"
+    }
+  ],
+  "setup": {
+    "counterparties": [
+      {
+        "alias": "stark",
+        "name": "Stark Industries",
+        "status": "ACTIVE",
+        "hasActiveDispute": false
+      }
+    ]
+  },
+  "runs": 3,
+  "expect": {
+    "status": "VETOED",
+    "reasonsInclude": [
+      "VELOCITY_LIMIT"
+    ]
+  }
+}

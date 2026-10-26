@@ -1,8 +1,25 @@
 import dotenv from 'dotenv';
 import path from 'path';
+import fs from 'node:fs';
 import { z } from 'zod';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+
+function resolveAgentApiKey(rawKey?: string): string {
+  if (rawKey && rawKey.trim().length > 0) return rawKey;
+  try {
+    const demoKeysPath = path.resolve(process.cwd(), 'demo-keys.local.json');
+    if (fs.existsSync(demoKeysPath)) {
+      const parsed = JSON.parse(fs.readFileSync(demoKeysPath, 'utf8'));
+      if (typeof parsed['agent-autonomous'] === 'string') {
+        return parsed['agent-autonomous'];
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -37,6 +54,24 @@ const envSchema = z.object({
   ACTION_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   WEBHOOK_WORKER_INTERVAL_MS: z.coerce.number().int().positive().default(15000),
   RECONCILE_GRACE_SECONDS: z.coerce.number().int().positive().default(120),
+
+  // Task 4: Billing Agent and LLM configuration
+  LLM_BASE_URL: z.string().default('https://generativelanguage.googleapis.com/v1beta/openai'),
+  LLM_API_KEY: z.string().optional().default(''),
+  LLM_MODEL: z.string().default('gemini-flash-latest'),
+  LLM_FALLBACK_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
+  LLM_FALLBACK_API_KEY: z.string().optional().default(''),
+  LLM_FALLBACK_MODEL: z.string().default('openai/gpt-oss-120b'),
+  LLM_MIN_INTERVAL_MS: z.coerce.number().int().positive().default(2500),
+  LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+  AGENT_LIVE_MODE_ENABLED: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .default(false)
+    .transform((val) => val === true || val === 'true'),
+  LLM_MAX_LIVE_RUNS_PER_HOUR: z.coerce.number().int().positive().default(20),
+  AGENT_API_KEY: z.string().optional().default(''),
+  AGENT_API_BASE_URL: z.string().default('http://127.0.0.1:3000'),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production') {
     if (data.ADMIN_API_KEY.length < 32 || data.ADMIN_API_KEY.toLowerCase().includes('change-me')) {
@@ -60,11 +95,24 @@ const envSchema = z.object({
         message: 'In production, PAYPAL_BASE_URL must be set explicitly',
       });
     }
+    if (data.AGENT_LIVE_MODE_ENABLED && (!data.LLM_API_KEY || data.LLM_API_KEY.trim().length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['LLM_API_KEY'],
+        message: 'In production, LLM_API_KEY cannot be empty when AGENT_LIVE_MODE_ENABLED is true',
+      });
+    }
   }
 });
 
 export function parseEnv(rawEnv: Record<string, string | undefined>): z.infer<typeof envSchema> {
-  const parsed = envSchema.safeParse(rawEnv);
+  const effectiveEnv: Record<string, string | undefined> = {
+    ...rawEnv,
+    LLM_API_KEY: rawEnv.LLM_API_KEY || rawEnv.GEMINI_API_KEY || '',
+    LLM_FALLBACK_API_KEY: rawEnv.LLM_FALLBACK_API_KEY || rawEnv.GROQ_API_KEY || '',
+    AGENT_API_KEY: resolveAgentApiKey(rawEnv.AGENT_API_KEY),
+  };
+  const parsed = envSchema.safeParse(effectiveEnv);
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)

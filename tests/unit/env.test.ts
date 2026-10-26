@@ -94,4 +94,44 @@ describe('Environment Variable Validation (env.ts)', () => {
     });
     expect(parsedEnabled.PAYPAL_DISPATCH_ENABLED).toBe(true);
   });
+
+  it('correctly sets Task 4 LLM and agent defaults', () => {
+    const parsedDefault = parseEnv(baseValidEnv);
+    expect(parsedDefault.LLM_BASE_URL).toBe('https://generativelanguage.googleapis.com/v1beta/openai');
+    expect(parsedDefault.LLM_FALLBACK_BASE_URL).toBe('https://api.groq.com/openai/v1');
+    expect(parsedDefault.LLM_MIN_INTERVAL_MS).toBe(2500);
+    expect(parsedDefault.LLM_TIMEOUT_MS).toBe(30000);
+    expect(parsedDefault.AGENT_LIVE_MODE_ENABLED).toBe(false);
+    expect(parsedDefault.LLM_MAX_LIVE_RUNS_PER_HOUR).toBe(20);
+    expect(parsedDefault.AGENT_API_BASE_URL).toBe('http://127.0.0.1:3000');
+  });
+
+  it('fails in production if AGENT_LIVE_MODE_ENABLED is true but LLM_API_KEY is empty', () => {
+    const prodEnv = {
+      ...baseValidEnv,
+      NODE_ENV: 'production',
+      ADMIN_API_KEY: 'a-very-strong-production-admin-key-that-is-at-least-32-chars',
+      ACTION_TOKEN_SECRET: 'a-very-strong-production-token-secret-at-least-32-characters',
+      PAYPAL_BASE_URL: 'https://api-m.sandbox.paypal.com',
+      AGENT_LIVE_MODE_ENABLED: 'true',
+      LLM_API_KEY: '',
+      GEMINI_API_KEY: '',
+    };
+    expect(() => parseEnv(prodEnv)).toThrow(/LLM_API_KEY cannot be empty when AGENT_LIVE_MODE_ENABLED is true/i);
+  });
+
+  it('passes in production if AGENT_LIVE_MODE_ENABLED is true and LLM_API_KEY is provided', () => {
+    const prodEnv = {
+      ...baseValidEnv,
+      NODE_ENV: 'production',
+      ADMIN_API_KEY: 'a-very-strong-production-admin-key-that-is-at-least-32-chars',
+      ACTION_TOKEN_SECRET: 'a-very-strong-production-token-secret-at-least-32-characters',
+      PAYPAL_BASE_URL: 'https://api-m.sandbox.paypal.com',
+      AGENT_LIVE_MODE_ENABLED: 'true',
+      LLM_API_KEY: 'test-real-or-synthetic-key-for-prod-validation',
+    };
+    const parsed = parseEnv(prodEnv);
+    expect(parsed.AGENT_LIVE_MODE_ENABLED).toBe(true);
+    expect(parsed.LLM_API_KEY).toBe('test-real-or-synthetic-key-for-prod-validation');
+  });
 });

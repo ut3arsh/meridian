@@ -1,0 +1,29 @@
+{
+  "scenarioId": "new-client-low-confidence",
+  "promptHash": "28964ec182b52c6dee2edee734d153a952aa8998577a46d613e4f00d2df44e09",
+  "provider": "synthetic-test-provider",
+  "model": "synthetic-flash-model",
+  "recordedAt": "2026-10-25T12:00:00.000Z",
+  "response": {
+    "text": "Unknown unregistered client inquiry for design consultation.",
+    "toolCalls": [
+      {
+        "name": "submit_invoice_request",
+        "arguments": {
+          "recipientEmail": "billing@cyberdyne-unregistered.test",
+          "amount": "60.00",
+          "currency": "USD",
+          "lineItems": [
+            {
+              "name": "Design consultation",
+              "quantity": 1,
+              "unitAmount": "60.00"
+            }
+          ],
+          "intentSummary": "Design consultation for unregistered startup",
+          "confidence": 0.45
+        }
+      }
+    ]
+  }
+}

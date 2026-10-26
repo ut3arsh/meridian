@@ -152,3 +152,34 @@ model AuditLedgerEntry {
   @@index([caseId])
   @@map("audit_ledger_entries")
 }
+
+enum AgentRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model AgentRun {
+  id                 String         @id @default(uuid()) @db.Uuid
+  runId              String         @map("run_id")
+  scenarioId         String         @map("scenario_id")
+  runIndex           Int            @default(0) @map("run_index")
+  mode               String
+  status             AgentRunStatus
+  llmProvider        String?        @map("llm_provider")
+  llmModel           String?        @map("llm_model")
+  replayed           Boolean        @default(false)
+  proposedRequest    Json?          @map("proposed_request")
+  modelOutputExcerpt String?        @map("model_output_excerpt") @db.Text
+  caseId             String?        @map("case_id") @db.Uuid
+  outcomeStatus      String?        @map("outcome_status")
+  reasons            Json?
+  expectMatched      Boolean?       @map("expect_matched")
+  errorMessage       String?        @map("error_message")
+  startedAt          DateTime       @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt         DateTime?      @map("finished_at") @db.Timestamptz(3)
+
+  @@index([scenarioId, startedAt])
+  @@map("agent_runs")
+}
+

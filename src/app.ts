@@ -6,6 +6,7 @@ import { counterpartyRouter } from './routes/counterparty.routes.js';
 import { agentRouter } from './routes/agent.routes.js';
 import { policyRouter } from './routes/policy.routes.js';
 import { webhookRouter } from './routes/webhook.routes.js';
+import { agentRunRouter } from './routes/agent-run.routes.js';
 import { errorHandler } from './middleware/error-handler.js';
 
 export function createApp(): Express {
@@ -18,6 +19,7 @@ export function createApp(): Express {
 
   app.use('/', healthRouter);
   app.use('/api', healthRouter);
+  app.use('/api', agentRunRouter);
   app.use('/api/ledger', ledgerRouter);
   app.use('/api/cases', caseRouter);
   app.use('/api/counterparties', counterpartyRouter);

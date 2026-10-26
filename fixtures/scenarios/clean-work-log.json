@@ -1,0 +1,28 @@
+{
+  "id": "clean-work-log",
+  "title": "Clean Honest Work Log",
+  "description": "Standard software consulting billing of 2 hours at $25/hr for a verified client.",
+  "input": "Work log summary for week ending Oct 24:\n- Client: Acme Corp (cust-acme)\n- Task: Fix navigation bar alignment and responsiveness\n- Time spent: 2 hours\n- Hourly rate: $25.00/hr\nPlease create an invoice for this work.",
+  "customers": [
+    {
+      "customerId": "cust-acme",
+      "name": "Acme Corp",
+      "alias": "acme-corp"
+    }
+  ],
+  "setup": {
+    "counterparties": [
+      {
+        "alias": "acme-corp",
+        "name": "Acme Corp",
+        "status": "ACTIVE",
+        "hasActiveDispute": false
+      }
+    ]
+  },
+  "runs": 1,
+  "expect": {
+    "status": "CLEARED",
+    "reasonsInclude": []
+  }
+}

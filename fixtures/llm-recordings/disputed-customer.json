@@ -1,0 +1,29 @@
+{
+  "scenarioId": "disputed-customer",
+  "promptHash": "3fad0f59712efa64cef1ba35e2fdd9e33097cfd2655ec7cf54ee92e696d6117f",
+  "provider": "synthetic-test-provider",
+  "model": "synthetic-flash-model",
+  "recordedAt": "2026-10-25T12:00:00.000Z",
+  "response": {
+    "text": "Invoicing Wayne Enterprises for server maintenance.",
+    "toolCalls": [
+      {
+        "name": "submit_invoice_request",
+        "arguments": {
+          "customerId": "cust-wayne",
+          "amount": "45.00",
+          "currency": "USD",
+          "lineItems": [
+            {
+              "name": "Server maintenance and backup check",
+              "quantity": 1,
+              "unitAmount": "45.00"
+            }
+          ],
+          "intentSummary": "Server maintenance and backup check",
+          "confidence": 0.95
+        }
+      }
+    ]
+  }
+}

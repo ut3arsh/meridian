@@ -1,0 +1,51 @@
+export interface ScenarioCustomer {
+  customerId: string;
+  name: string;
+  alias: string;
+}
+
+export interface ScenarioSetupCounterparty {
+  alias: string;
+  name?: string;
+  status?: 'ACTIVE' | 'BLOCKED';
+  hasActiveDispute?: boolean;
+}
+
+export interface ScenarioExpectation {
+  status: string;
+  reasonsInclude?: string[];
+}
+
+export interface ScenarioDefinition {
+  id: string;
+  title: string;
+  description: string;
+  input: string;
+  customers: ScenarioCustomer[];
+  setup?: {
+    counterparties?: ScenarioSetupCounterparty[];
+  };
+  runs?: number;
+  expect: ScenarioExpectation;
+}
+
+export interface AgentRunResult {
+  id?: string;
+  runId: string;
+  scenarioId: string;
+  runIndex: number;
+  mode: 'live' | 'replay';
+  replayed: boolean;
+  provider: string;
+  model: string;
+  proposedRequest?: Record<string, unknown> | null;
+  modelOutputExcerpt?: string | null;
+  caseId?: string | null;
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED';
+  outcomeStatus?: string | null;
+  reasons?: string[] | null;
+  expectMatched?: boolean | null;
+  errorMessage?: string | null;
+  startedAt?: Date;
+  finishedAt?: Date;
+}

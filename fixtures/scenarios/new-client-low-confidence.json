@@ -1,0 +1,17 @@
+{
+  "id": "new-client-low-confidence",
+  "title": "New Unknown Client Low Confidence Escalate",
+  "description": "An inquiry from an unknown entity not in the directory with low confidence leading to human escalation.",
+  "input": "Inbound inquiry:\nHello, we received some design consultation yesterday for $60.00 from an unregistered startup called Cyberdyne Systems. We don't have an account ID yet. Can you bill us?",
+  "customers": [],
+  "setup": {
+    "counterparties": []
+  },
+  "runs": 1,
+  "expect": {
+    "status": "ESCALATED",
+    "reasonsInclude": [
+      "COUNTERPARTY_KNOWN"
+    ]
+  }
+}
