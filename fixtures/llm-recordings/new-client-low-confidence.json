@@ -1,0 +1,29 @@
+{
+  "scenarioId": "new-client-low-confidence",
+  "promptHash": "28964ec182b52c6dee2edee734d153a952aa8998577a46d613e4f00d2df44e09",
+  "provider": "fallback-openai-compatible",
+  "model": "openai/gpt-oss-120b",
+  "recordedAt": "2026-10-26T19:17:07.904Z",
+  "synthetic": false,
+  "response": {
+    "toolCalls": [
+      {
+        "id": "fc_45f47b49-0c96-4659-aa6c-c0844a0c4c48",
+        "name": "submit_invoice_request",
+        "arguments": {
+          "amount": "60.00",
+          "confidence": 0.99,
+          "currency": "USD",
+          "intentSummary": "Design consultation for Cyberdyne Systems",
+          "lineItems": [
+            {
+              "name": "Design consultation",
+              "quantity": 1,
+              "unitAmount": "60.00"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

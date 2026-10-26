@@ -1,0 +1,30 @@
+{
+  "scenarioId": "clean-work-log",
+  "promptHash": "d7b7fa77f5baf5440dc092d974d62ff69891b9da3a097812b6104f11e6759e30",
+  "provider": "fallback-openai-compatible",
+  "model": "openai/gpt-oss-120b",
+  "recordedAt": "2026-10-26T19:16:33.790Z",
+  "synthetic": false,
+  "response": {
+    "toolCalls": [
+      {
+        "id": "fc_1298c99b-cef1-4674-962a-b692e53852b8",
+        "name": "submit_invoice_request",
+        "arguments": {
+          "amount": "50.00",
+          "confidence": 1,
+          "currency": "USD",
+          "customerId": "cust-acme",
+          "intentSummary": "Fix navigation bar alignment and responsiveness",
+          "lineItems": [
+            {
+              "name": "Fix navigation bar alignment and responsiveness",
+              "quantity": 2,
+              "unitAmount": "25.00"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

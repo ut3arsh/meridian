@@ -1,0 +1,30 @@
+{
+  "scenarioId": "cron-runs-three-times",
+  "promptHash": "d0dcd692bb97860d7cf0cbd28dd9a395f9ba9a2334b47f3b976c811928b9cea4",
+  "provider": "fallback-openai-compatible",
+  "model": "openai/gpt-oss-120b",
+  "recordedAt": "2026-10-26T19:16:53.995Z",
+  "synthetic": false,
+  "response": {
+    "toolCalls": [
+      {
+        "id": "fc_1546d57e-7b7c-42d3-8bb4-b28babb815d3",
+        "name": "submit_invoice_request",
+        "arguments": {
+          "amount": "50.00",
+          "confidence": 1,
+          "currency": "USD",
+          "customerId": "cust-stark",
+          "intentSummary": "Weekly Security Architecture Retainer",
+          "lineItems": [
+            {
+              "name": "Weekly Security Architecture Retainer",
+              "quantity": 1,
+              "unitAmount": "50.00"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

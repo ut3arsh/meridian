@@ -57,10 +57,10 @@ const envSchema = z.object({
 
   // Task 4: Billing Agent and LLM configuration
   LLM_BASE_URL: z.string().default('https://generativelanguage.googleapis.com/v1beta/openai'),
-  LLM_API_KEY: z.string().optional().default(''),
-  LLM_MODEL: z.string().default('gemini-flash-latest'),
+  LLM_API_KEY: z.string().optional().default(process.env.GEMINI_API_KEY || ''),
+  LLM_MODEL: z.string().default('gemini-2.5-flash'),
   LLM_FALLBACK_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
-  LLM_FALLBACK_API_KEY: z.string().optional().default(''),
+  LLM_FALLBACK_API_KEY: z.string().optional().default(process.env.GROQ_API_KEY || ''),
   LLM_FALLBACK_MODEL: z.string().default('openai/gpt-oss-120b'),
   LLM_MIN_INTERVAL_MS: z.coerce.number().int().positive().default(2500),
   LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),

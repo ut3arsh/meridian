@@ -78,14 +78,14 @@ export class LlmClient {
     this.mode = options?.mode || (env.AGENT_LIVE_MODE_ENABLED ? 'live' : 'replay');
     this.recordingsDir = options?.recordingsDir || path.resolve(process.cwd(), 'fixtures/llm-recordings');
     this.baseUrl = options?.baseUrl || env.LLM_BASE_URL;
-    this.apiKey = options?.apiKey ?? env.LLM_API_KEY;
+    this.apiKey = options?.apiKey ?? (env.LLM_API_KEY || process.env.GEMINI_API_KEY || '');
     this.model = options?.model || env.LLM_MODEL;
     this.fallbackBaseUrl = options?.fallbackBaseUrl !== undefined
       ? options.fallbackBaseUrl
       : (options?.baseUrl ? '' : env.LLM_FALLBACK_BASE_URL);
     this.fallbackApiKey = options?.fallbackApiKey !== undefined
       ? options.fallbackApiKey
-      : (options?.baseUrl ? '' : env.LLM_FALLBACK_API_KEY);
+      : (options?.baseUrl ? '' : (env.LLM_FALLBACK_API_KEY || process.env.GROQ_API_KEY || ''));
     this.fallbackModel = options?.fallbackModel || env.LLM_FALLBACK_MODEL;
     this.minIntervalMs = options?.minIntervalMs ?? env.LLM_MIN_INTERVAL_MS;
     this.timeoutMs = options?.timeoutMs ?? env.LLM_TIMEOUT_MS;
@@ -255,7 +255,7 @@ export class LlmClient {
       }
     }
 
-    const maxRetries = 3;
+    const maxRetries = (providerName === 'openai-compatible' && this.fallbackApiKey) ? 1 : 2;
     let attempt = 0;
 
     while (attempt <= maxRetries) {
