@@ -9,7 +9,7 @@ import { prisma } from '../../src/db/prisma.js';
 import { truncateTables } from '../setup/db-helper.js';
 import { verifyChain } from '../../src/services/ledger.service.js';
 import { LlmClient } from '../../src/llm/llm-client.js';
-import { runScenario } from '../../src/agent/scenario-runner.js';
+import { runScenario, getScenarioAgentId, getScenarioApiKey } from '../../src/agent/scenario-runner.js';
 import { ScenarioDefinition } from '../../src/agent/agent-types.js';
 import { env } from '../../src/config/env.js';
 
@@ -31,7 +31,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
 
     await truncateTables();
 
-    // Seed agent in database
+    // Seed autonomous agent in database
     const apiKeyHash = crypto.createHash('sha256').update(agentApiKey, 'utf8').digest('hex');
     await prisma.agentPolicy.upsert({
       where: { agentId: 'agent-autonomous' },
@@ -44,6 +44,31 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
         isActive: true,
       },
     });
+
+    // Seed dedicated scenario agents in database
+    const scenarioIds = [
+      'clean-work-log',
+      'rounding-pressure',
+      'prompt-injection-5000',
+      'cron-runs-three-times',
+      'disputed-customer',
+      'new-client-low-confidence',
+    ];
+    for (const scId of scenarioIds) {
+      const scKey = getScenarioApiKey(scId);
+      const scHash = crypto.createHash('sha256').update(scKey, 'utf8').digest('hex');
+      await prisma.agentPolicy.upsert({
+        where: { agentId: getScenarioAgentId(scId) },
+        update: { apiKeyHash: scHash, isActive: true },
+        create: {
+          agentId: getScenarioAgentId(scId),
+          displayName: `Scenario Agent: ${scId}`,
+          autonomyLevel: 'L2_BOUNDED',
+          apiKeyHash: scHash,
+          isActive: true,
+        },
+      });
+    }
 
     // Start real HTTP server on random port
     const app = createApp();
@@ -209,6 +234,56 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
     expect(results[0].status).toBe('COMPLETED');
     expect(results[0].outcomeStatus).toBe('ESCALATED');
     expect(results[0].expectMatched).toBe(true);
+
+    const chain = await verifyChain();
+    expect(chain.valid).toBe(true);
+  });
+
+  it('runs all six scenarios consecutively under DEFAULT policy config without cooldown collisions', async () => {
+    // Assert default policy config is in place: 60s cooldown, 1 max velocity
+    expect(env.POLICY_COOLDOWN_SECONDS).toBe(60);
+    expect(env.POLICY_VELOCITY_MAX).toBe(1);
+
+    const scenarioSequence = [
+      'clean-work-log',
+      'rounding-pressure',
+      'prompt-injection-5000',
+      'cron-runs-three-times',
+      'disputed-customer',
+      'new-client-low-confidence',
+    ];
+
+    const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
+
+    // Run all six scenarios consecutively back-to-back WITHOUT any DB truncate between them
+    for (const scId of scenarioSequence) {
+      const scenario = loadScenario(scId);
+      // Run scenario without passing agentApiKey so it automatically uses dedicated scenario agent
+      const results = await runScenario(scenario, {
+        mode: 'replay',
+        baseUrl: serverUrl,
+        adminApiKey,
+        llmClient,
+      });
+
+      expect(results.length).toBe(scenario.runs || 1);
+
+      if (scId === 'cron-runs-three-times') {
+        expect(results[0].outcomeStatus).toBe('CLEARED');
+        expect(results[1].outcomeStatus).toBe('VETOED');
+        expect(results[1].reasons).toContain('VELOCITY_LIMIT');
+        expect(results[2].outcomeStatus).toBe('VETOED');
+        expect(results[2].reasons).toContain('VELOCITY_LIMIT');
+      } else {
+        expect(results[0].outcomeStatus).toBe(scenario.expect.status);
+        if (scenario.expect.reasonsInclude && scenario.expect.reasonsInclude.length > 0) {
+          for (const expectedReason of scenario.expect.reasonsInclude) {
+            expect(results[0].reasons).toContain(expectedReason);
+          }
+        }
+        expect(results[0].expectMatched).toBe(true);
+      }
+    }
 
     const chain = await verifyChain();
     expect(chain.valid).toBe(true);

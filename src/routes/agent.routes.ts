@@ -1,11 +1,21 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { adminAuthMiddleware } from '../middleware/auth.js';
-import { listAgents, updateAgentPolicy } from '../services/agent.service.js';
+import { listAgents, updateAgentPolicy, createAgentPolicy } from '../services/agent.service.js';
 
 export const agentRouter = Router();
 
 agentRouter.use(adminAuthMiddleware);
+
+const createAgentBodySchema = z
+  .object({
+    agentId: z.string().min(1).max(100),
+    displayName: z.string().min(1).max(100),
+    autonomyLevel: z.enum(['L0_OBSERVE', 'L1_ASSIST', 'L2_BOUNDED']).optional(),
+    apiKey: z.string().min(16),
+    isActive: z.boolean().optional(),
+  })
+  .strict();
 
 const patchAgentBodySchema = z
   .object({
@@ -24,6 +34,19 @@ agentRouter.get(
     try {
       const agents = await listAgents();
       res.json({ agents });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+agentRouter.post(
+  '/',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const parsed = createAgentBodySchema.parse(req.body);
+      const created = await createAgentPolicy(parsed);
+      res.status(201).json({ agent: created });
     } catch (err) {
       next(err);
     }

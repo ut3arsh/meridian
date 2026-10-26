@@ -76,7 +76,6 @@ async function main() {
       const results = await runScenario(scenario, {
         mode: 'record',
         baseUrl: process.env.AGENT_API_BASE_URL || 'http://127.0.0.1:3000',
-        agentApiKey: process.env.AGENT_API_KEY,
         adminApiKey: process.env.ADMIN_API_KEY,
       });
 

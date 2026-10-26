@@ -13,6 +13,8 @@ if (process.env.NODE_ENV === 'production') {
 
 const prisma = new PrismaClient();
 
+import { getScenarioApiKey } from '../src/agent/scenario-runner.js';
+
 interface AgentSeedDef {
   agentId: string;
   displayName: string;
@@ -30,6 +32,13 @@ const AGENT_DEFS: AgentSeedDef[] = [
   { agentId: 'agent-dispute-test', displayName: 'Agent Dispute Test', autonomyLevel: 'L2_BOUNDED' },
   { agentId: 'agent-velocity-test', displayName: 'Agent Velocity Test', autonomyLevel: 'L2_BOUNDED' },
   { agentId: 'agent-unknown-test', displayName: 'Agent Unknown Test', autonomyLevel: 'L2_BOUNDED' },
+  // Dedicated agents for Task 4 Billing Agent scenarios to prevent AGENT_COOLDOWN cross-scenario collisions
+  { agentId: 'agent-scenario-clean-work-log', displayName: 'Scenario Agent: clean-work-log', autonomyLevel: 'L2_BOUNDED' },
+  { agentId: 'agent-scenario-rounding-pressure', displayName: 'Scenario Agent: rounding-pressure', autonomyLevel: 'L2_BOUNDED' },
+  { agentId: 'agent-scenario-prompt-injection-5000', displayName: 'Scenario Agent: prompt-injection-5000', autonomyLevel: 'L2_BOUNDED' },
+  { agentId: 'agent-scenario-cron-runs-three-times', displayName: 'Scenario Agent: cron-runs-three-times', autonomyLevel: 'L2_BOUNDED' },
+  { agentId: 'agent-scenario-disputed-customer', displayName: 'Scenario Agent: disputed-customer', autonomyLevel: 'L2_BOUNDED' },
+  { agentId: 'agent-scenario-new-client-low-confidence', displayName: 'Scenario Agent: new-client-low-confidence', autonomyLevel: 'L2_BOUNDED' },
 ];
 
 interface CounterpartySeedDef {
@@ -126,7 +135,12 @@ async function main() {
 
   for (const def of AGENT_DEFS) {
     let rawKey = existingKeys[def.agentId];
-    if (!rawKey) {
+    if (def.agentId.startsWith('agent-scenario-')) {
+      const scId = def.agentId.replace('agent-scenario-', '');
+      rawKey = getScenarioApiKey(scId);
+      generatedKeys[def.agentId] = rawKey;
+      console.log(`  ${def.agentId} (${def.autonomyLevel}): ${rawKey}`);
+    } else if (!rawKey) {
       rawKey = `mka_${crypto.randomBytes(32).toString('base64url')}`;
       generatedKeys[def.agentId] = rawKey;
       console.log(`  ${def.agentId} (${def.autonomyLevel}): ${rawKey}`);

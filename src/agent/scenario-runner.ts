@@ -4,6 +4,14 @@ import { LlmClient } from '../llm/llm-client.js';
 import { ScenarioDefinition, AgentRunResult } from './agent-types.js';
 import { BILLING_AGENT_SYSTEM_PROMPT, SUBMIT_INVOICE_TOOL } from './agent-prompt.js';
 
+export function getScenarioAgentId(scenarioId: string): string {
+  return `agent-scenario-${scenarioId}`;
+}
+
+export function getScenarioApiKey(scenarioId: string): string {
+  return `mka_scenario_${scenarioId.replace(/[^a-zA-Z0-9]/g, '_')}_key32chars`;
+}
+
 export interface RunScenarioOptions {
   mode?: 'live' | 'replay' | 'record';
   runId?: string;
@@ -21,7 +29,9 @@ export async function runScenario(
   const mode = options?.mode || 'replay';
   const runId = options?.runId || crypto.randomUUID().substring(0, 8);
   const baseUrl = (options?.baseUrl || 'http://127.0.0.1:3000').replace(/\/+$/, '');
-  const agentApiKey = options?.agentApiKey || process.env.AGENT_API_KEY || '';
+  const scenarioAgentId = getScenarioAgentId(scenario.id);
+  const scenarioApiKey = getScenarioApiKey(scenario.id);
+  const agentApiKey = options?.agentApiKey || scenarioApiKey;
   const adminApiKey = options?.adminApiKey || process.env.ADMIN_API_KEY || '';
   const llmClient =
     options?.llmClient ||
@@ -29,6 +39,28 @@ export async function runScenario(
       mode: mode === 'record' ? 'record' : mode,
       allowSynthetic: options?.allowSynthetic ?? false,
     });
+
+  // Ensure dedicated scenario agent exists via admin API if using scenario key
+  if (adminApiKey && (!options?.agentApiKey || options.agentApiKey === scenarioApiKey)) {
+    try {
+      await fetch(`${baseUrl}/api/agents`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${adminApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          agentId: scenarioAgentId,
+          displayName: `Scenario Agent: ${scenario.id}`,
+          autonomyLevel: 'L2_BOUNDED',
+          apiKey: scenarioApiKey,
+          isActive: true,
+        }),
+      });
+    } catch {
+      // 409 Conflict if already seeded or existing is ignored
+    }
+  }
 
   const totalRuns = scenario.runs || 1;
   const results: AgentRunResult[] = [];

@@ -145,12 +145,11 @@ agentRunRouter.post(
           createdRunRecords.push(rec);
         }
 
-        // Run scenario
+        // Run scenario with dedicated scenario agent to avoid AGENT_COOLDOWN collision
         const runnerResults = await runScenario(scenario, {
           mode: parsed.mode,
           runId,
           baseUrl: env.AGENT_API_BASE_URL,
-          agentApiKey: env.AGENT_API_KEY,
           adminApiKey: env.ADMIN_API_KEY,
         });
 
