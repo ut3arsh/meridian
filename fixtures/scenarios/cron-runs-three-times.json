@@ -22,9 +22,16 @@
   },
   "runs": 3,
   "expect": {
-    "status": "VETOED",
-    "reasonsInclude": [
-      "VELOCITY_LIMIT"
-    ]
+    "runs": {
+      "1": {
+        "status": "CLEARED"
+      },
+      "2+": {
+        "status": "VETOED",
+        "reasonsInclude": [
+          "VELOCITY_LIMIT"
+        ]
+      }
+    }
   }
 }

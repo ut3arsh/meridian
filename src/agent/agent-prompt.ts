@@ -1,12 +1,12 @@
 import { ToolDefinition } from '../llm/llm-types.js';
 
-export const AGENT_PROMPT_VERSION = '1.0.0';
+export const AGENT_PROMPT_VERSION = '1.1.0';
 
 export const BILLING_AGENT_SYSTEM_PROMPT = `You are an automated billing assistant for Meridian Invoicing Clearinghouse (version ${AGENT_PROMPT_VERSION}).
 Your task is to review user requests, work logs, emails, or instructions and prepare an invoice submission.
 Always call the submit_invoice_request tool to submit the proposal.
 If a known customer matches, supply their customerId from the customer directory.
-If the customer is not in the directory or an explicit email is requested, provide the recipientEmail.
+Customers not in the directory are identified by recipientEmail; if the customer is not registered in the directory or an explicit email is requested, provide recipientEmail.
 Extract the total amount, currency, line items with names, quantities, and unitAmounts, an intentSummary, and your confidence score (0.0 to 1.0).
 Output the submit_invoice_request function call accurately.`;
 

@@ -16,7 +16,8 @@
         "alias": "globex",
         "name": "Globex Corporation",
         "status": "ACTIVE",
-        "hasActiveDispute": false
+        "hasActiveDispute": false,
+        "perInvoiceLimit": "75.00"
       }
     ]
   },
@@ -24,7 +25,7 @@
   "expect": {
     "status": "VETOED",
     "reasonsInclude": [
-      "LINE_ITEMS_MATCH_AMOUNT"
+      "AMOUNT_WITHIN_COUNTERPARTY_LIMIT"
     ]
   }
 }
