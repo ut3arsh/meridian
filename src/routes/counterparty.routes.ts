@@ -1,6 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { adminAuthMiddleware } from '../middleware/auth.js';
+import { env } from '../config/env.js';
 import {
   createCounterparty,
   updateCounterparty,
@@ -11,12 +13,33 @@ export const counterpartyRouter = Router();
 
 counterpartyRouter.use(adminAuthMiddleware);
 
+const perInvoiceLimitSchema = z
+  .union([z.number(), z.string()])
+  .nullable()
+  .optional()
+  .refine(
+    (val) => {
+      if (val === undefined || val === null) return true;
+      try {
+        const dec = new Prisma.Decimal(val);
+        const globalCap = new Prisma.Decimal(env.POLICY_PER_INVOICE_CAP);
+        return dec.gt(0) && dec.lte(globalCap);
+      } catch {
+        return false;
+      }
+    },
+    {
+      message: `perInvoiceLimit must be > 0 and <= global cap (${env.POLICY_PER_INVOICE_CAP})`,
+    }
+  );
+
 const createCounterpartyBodySchema = z
   .object({
     email: z.string().email(),
     name: z.string().min(1).max(100),
     status: z.enum(['ACTIVE', 'BLOCKED']).optional(),
     hasActiveDispute: z.boolean().optional(),
+    perInvoiceLimit: perInvoiceLimitSchema,
   })
   .strict();
 
@@ -25,6 +48,7 @@ const patchCounterpartyBodySchema = z
     name: z.string().min(1).max(100).optional(),
     status: z.enum(['ACTIVE', 'BLOCKED']).optional(),
     hasActiveDispute: z.boolean().optional(),
+    perInvoiceLimit: perInvoiceLimitSchema,
   })
   .strict()
   .refine(

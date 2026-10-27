@@ -67,7 +67,26 @@ export function evaluatePolicy(
     hardFailures.push('AMOUNT_WITHIN_CAP');
   }
 
-  // 4. COUNTERPARTY_NOT_BLOCKED (HARD)
+  // 4. AMOUNT_WITHIN_COUNTERPARTY_LIMIT (HARD)
+  const counterpartyLimit = facts.counterparty?.perInvoiceLimit ?? null;
+  const withinCounterpartyLimit =
+    counterpartyLimit === null || input.amount.lte(counterpartyLimit);
+  trace.push({
+    ruleId: 'AMOUNT_WITHIN_COUNTERPARTY_LIMIT',
+    kind: 'HARD',
+    passed: withinCounterpartyLimit,
+    detail:
+      counterpartyLimit === null
+        ? 'Counterparty has no per-invoice limit (or counterparty row missing)'
+        : withinCounterpartyLimit
+        ? `Amount (${input.amount.toFixed(2)}) is within counterparty limit (${counterpartyLimit.toFixed(2)})`
+        : `Amount (${input.amount.toFixed(2)}) exceeds counterparty limit (${counterpartyLimit.toFixed(2)})`,
+  });
+  if (!withinCounterpartyLimit) {
+    hardFailures.push('AMOUNT_WITHIN_COUNTERPARTY_LIMIT');
+  }
+
+  // 5. COUNTERPARTY_NOT_BLOCKED (HARD)
   const notBlocked = !facts.counterparty || facts.counterparty.status !== 'BLOCKED';
   trace.push({
     ruleId: 'COUNTERPARTY_NOT_BLOCKED',

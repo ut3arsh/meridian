@@ -289,6 +289,7 @@ export async function createCase(
           ? {
               status: counterparty.status,
               hasActiveDispute: counterparty.hasActiveDispute,
+              perInvoiceLimit: counterparty.perInvoiceLimit ?? null,
             }
           : null,
         reservingCasesToRecipientInWindow,
@@ -449,6 +450,7 @@ export async function approveCase(
           ? {
               status: counterparty.status,
               hasActiveDispute: counterparty.hasActiveDispute,
+              perInvoiceLimit: counterparty.perInvoiceLimit ?? null,
             }
           : null,
         reservingCasesToRecipientInWindow,

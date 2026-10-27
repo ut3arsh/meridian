@@ -8,12 +8,14 @@ export interface CreateCounterpartyInput {
   name: string;
   status?: CounterpartyStatus;
   hasActiveDispute?: boolean;
+  perInvoiceLimit?: string | number | Prisma.Decimal | null;
 }
 
 export interface UpdateCounterpartyInput {
   name?: string;
   status?: CounterpartyStatus;
   hasActiveDispute?: boolean;
+  perInvoiceLimit?: string | number | Prisma.Decimal | null;
 }
 
 export interface CounterpartyDto {
@@ -22,6 +24,7 @@ export interface CounterpartyDto {
   name: string;
   status: CounterpartyStatus;
   hasActiveDispute: boolean;
+  perInvoiceLimit: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,6 +36,7 @@ export function formatCounterpartyDto(c: Counterparty): CounterpartyDto {
     name: c.name,
     status: c.status,
     hasActiveDispute: c.hasActiveDispute,
+    perInvoiceLimit: c.perInvoiceLimit ? c.perInvoiceLimit.toFixed(2) : null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
   };
@@ -60,6 +64,10 @@ export async function createCounterparty(
         name: input.name.trim(),
         status: input.status ?? 'ACTIVE',
         hasActiveDispute: input.hasActiveDispute ?? false,
+        perInvoiceLimit:
+          input.perInvoiceLimit !== undefined && input.perInvoiceLimit !== null
+            ? new Prisma.Decimal(input.perInvoiceLimit)
+            : null,
       },
     });
 
@@ -72,6 +80,7 @@ export async function createCounterparty(
           name: row.name,
           status: row.status,
           hasActiveDispute: row.hasActiveDispute,
+          perInvoiceLimit: row.perInvoiceLimit ? row.perInvoiceLimit.toFixed(2) : null,
         },
       },
       tx
@@ -100,6 +109,7 @@ export async function updateCounterparty(
       name: existing.name,
       status: existing.status,
       hasActiveDispute: existing.hasActiveDispute,
+      perInvoiceLimit: existing.perInvoiceLimit ? existing.perInvoiceLimit.toFixed(2) : null,
     };
 
     const updated = await tx.counterparty.update({
@@ -110,6 +120,14 @@ export async function updateCounterparty(
         ...(patch.hasActiveDispute !== undefined
           ? { hasActiveDispute: patch.hasActiveDispute }
           : {}),
+        ...(patch.perInvoiceLimit !== undefined
+          ? {
+              perInvoiceLimit:
+                patch.perInvoiceLimit === null
+                  ? null
+                  : new Prisma.Decimal(patch.perInvoiceLimit),
+            }
+          : {}),
       },
     });
 
@@ -117,6 +135,7 @@ export async function updateCounterparty(
       name: updated.name,
       status: updated.status,
       hasActiveDispute: updated.hasActiveDispute,
+      perInvoiceLimit: updated.perInvoiceLimit ? updated.perInvoiceLimit.toFixed(2) : null,
     };
 
     await appendEntry(

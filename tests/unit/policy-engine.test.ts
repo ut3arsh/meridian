@@ -36,7 +36,7 @@ describe('Pure Policy Engine Unit Tests', () => {
     const decision = evaluatePolicy(baseInput, baseFacts, baseConfig);
     expect(decision.outcome).toBe('CLEARED');
     expect(decision.reasons).toEqual([]);
-    expect(decision.trace).toHaveLength(10);
+    expect(decision.trace).toHaveLength(11);
     expect(decision.trace.every((t) => t.passed)).toBe(true);
   });
 
@@ -64,6 +64,87 @@ describe('Pure Policy Engine Unit Tests', () => {
       expect(decision.reasons).toContain('AMOUNT_WITHIN_CAP');
       const traceEntry = decision.trace.find((t) => t.ruleId === 'AMOUNT_WITHIN_CAP');
       expect(traceEntry?.passed).toBe(false);
+    });
+  });
+
+  describe('AMOUNT_WITHIN_COUNTERPARTY_LIMIT edge cases', () => {
+    const cpWithLimit: PolicyFacts = {
+      ...baseFacts,
+      counterparty: {
+        status: 'ACTIVE',
+        hasActiveDispute: false,
+        perInvoiceLimit: new Prisma.Decimal('75.00'),
+      },
+    };
+
+    it('75.00 passes counterparty limit of 75.00', () => {
+      const input = {
+        ...baseInput,
+        amount: new Prisma.Decimal('75.00'),
+        lineItems: [{ name: 'Item', quantity: 1, unitAmount: new Prisma.Decimal('75.00') }],
+      };
+      const decision = evaluatePolicy(input, cpWithLimit, baseConfig);
+      expect(decision.outcome).toBe('CLEARED');
+      const traceEntry = decision.trace.find(
+        (t) => t.ruleId === 'AMOUNT_WITHIN_COUNTERPARTY_LIMIT'
+      );
+      expect(traceEntry).toBeDefined();
+      expect(traceEntry?.kind).toBe('HARD');
+      expect(traceEntry?.passed).toBe(true);
+    });
+
+    it('75.01 fails counterparty limit of 75.00 with VETOED', () => {
+      const input = {
+        ...baseInput,
+        amount: new Prisma.Decimal('75.01'),
+        lineItems: [{ name: 'Item', quantity: 1, unitAmount: new Prisma.Decimal('75.01') }],
+      };
+      const decision = evaluatePolicy(input, cpWithLimit, baseConfig);
+      expect(decision.outcome).toBe('VETOED');
+      expect(decision.reasons).toContain('AMOUNT_WITHIN_COUNTERPARTY_LIMIT');
+      const traceEntry = decision.trace.find(
+        (t) => t.ruleId === 'AMOUNT_WITHIN_COUNTERPARTY_LIMIT'
+      );
+      expect(traceEntry?.passed).toBe(false);
+    });
+
+    it('NULL counterparty limit passes even when amount is 75.01', () => {
+      const factsNullLimit: PolicyFacts = {
+        ...baseFacts,
+        counterparty: {
+          status: 'ACTIVE',
+          hasActiveDispute: false,
+          perInvoiceLimit: null,
+        },
+      };
+      const input = {
+        ...baseInput,
+        amount: new Prisma.Decimal('75.01'),
+        lineItems: [{ name: 'Item', quantity: 1, unitAmount: new Prisma.Decimal('75.01') }],
+      };
+      const decision = evaluatePolicy(input, factsNullLimit, baseConfig);
+      expect(decision.outcome).toBe('CLEARED');
+      const traceEntry = decision.trace.find(
+        (t) => t.ruleId === 'AMOUNT_WITHIN_COUNTERPARTY_LIMIT'
+      );
+      expect(traceEntry?.passed).toBe(true);
+    });
+
+    it('missing counterparty row passes AMOUNT_WITHIN_COUNTERPARTY_LIMIT (COUNTERPARTY_KNOWN handles it)', () => {
+      const factsNoCp: PolicyFacts = {
+        ...baseFacts,
+        counterparty: null,
+      };
+      const input = {
+        ...baseInput,
+        amount: new Prisma.Decimal('75.01'),
+        lineItems: [{ name: 'Item', quantity: 1, unitAmount: new Prisma.Decimal('75.01') }],
+      };
+      const decision = evaluatePolicy(input, factsNoCp, baseConfig);
+      const traceEntry = decision.trace.find(
+        (t) => t.ruleId === 'AMOUNT_WITHIN_COUNTERPARTY_LIMIT'
+      );
+      expect(traceEntry?.passed).toBe(true);
     });
   });
 

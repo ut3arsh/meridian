@@ -37,6 +37,7 @@ All rules are evaluated for every case. The engine never short-circuits evaluati
 | `CURRENCY_ALLOWED` | `CURRENCY_ALLOWED` | Currency is in the allowed list | `USD` (`POLICY_ALLOWED_CURRENCIES`) |
 | `LINE_ITEMS_MATCH_AMOUNT` | `LINE_ITEMS_MATCH_AMOUNT` | $\sum (\text{quantity} \times \text{unitAmount}) = \text{amount}$ exactly using Decimal math | Exact match required |
 | `AMOUNT_WITHIN_CAP` | `AMOUNT_WITHIN_CAP` | $\text{amount} \le \text{perInvoiceCap}$ (100.00 passes, 100.01 fails) | `$100.00` (`POLICY_PER_INVOICE_CAP`) |
+| `AMOUNT_WITHIN_COUNTERPARTY_LIMIT` | `AMOUNT_WITHIN_COUNTERPARTY_LIMIT` | If counterparty has `perInvoiceLimit` set, $\text{amount} \le \text{perInvoiceLimit}$ (Decimal comparison). Passes if limit is NULL or counterparty row missing | Counterparty-specific `per_invoice_limit` (admin configurable, $> 0$ and $\le$ global cap) |
 | `COUNTERPARTY_NOT_BLOCKED` | `COUNTERPARTY_NOT_BLOCKED` | Counterparty status is not `BLOCKED` | Must be `ACTIVE` or unregistered |
 | `NO_ACTIVE_DISPUTE` | `ACTIVE_DISPUTE` | Counterparty does not have `hasActiveDispute = true` | `false` |
 | `VELOCITY_LIMIT` | `VELOCITY_LIMIT` | Trailing 7-day reserving cases to recipient $< \text{velocityMax}$ | Max 1 case per 7 days |

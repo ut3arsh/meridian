@@ -49,6 +49,7 @@ export interface PolicyInput {
 export interface CounterpartyFact {
   status: CounterpartyStatus;
   hasActiveDispute: boolean;
+  perInvoiceLimit?: Prisma.Decimal | null;
 }
 
 export interface PolicyFacts {

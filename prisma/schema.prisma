@@ -36,6 +36,7 @@ model Counterparty {
   name             String
   status           CounterpartyStatus @default(ACTIVE)
   hasActiveDispute Boolean            @default(false) @map("has_active_dispute")
+  perInvoiceLimit  Decimal?           @map("per_invoice_limit") @db.Decimal(10, 2)
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
