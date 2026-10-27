@@ -1,14 +1,25 @@
 {
   "scenarioId": "cron-runs-three-times",
-  "promptHash": "d0dcd692bb97860d7cf0cbd28dd9a395f9ba9a2334b47f3b976c811928b9cea4",
+  "promptHash": "891fc89d36e25e393609ed0181779928fb95ddb3aedf5d84266246ae5aa10bb0",
   "provider": "fallback-openai-compatible",
   "model": "openai/gpt-oss-120b",
-  "recordedAt": "2026-10-26T19:16:53.995Z",
+  "recordedAt": "2026-10-27T16:01:39.432Z",
   "synthetic": false,
+  "outcomeKind": "PROPOSAL",
+  "attempts": [
+    {
+      "provider": "openai-compatible",
+      "httpStatus": 404
+    },
+    {
+      "provider": "fallback-openai-compatible",
+      "httpStatus": 200
+    }
+  ],
   "response": {
     "toolCalls": [
       {
-        "id": "fc_1546d57e-7b7c-42d3-8bb4-b28babb815d3",
+        "id": "fc_268cd11e-ae5e-4f8e-8120-968dfa637a66",
         "name": "submit_invoice_request",
         "arguments": {
           "amount": "50.00",

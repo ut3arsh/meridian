@@ -1,24 +1,35 @@
 {
   "scenarioId": "clean-work-log",
-  "promptHash": "d7b7fa77f5baf5440dc092d974d62ff69891b9da3a097812b6104f11e6759e30",
+  "promptHash": "d8084684a6f8420e6c5b8d6da6411017451e612e8127a9c44962367ed86a6bac",
   "provider": "fallback-openai-compatible",
   "model": "openai/gpt-oss-120b",
-  "recordedAt": "2026-10-26T19:16:33.790Z",
+  "recordedAt": "2026-10-27T16:01:18.629Z",
   "synthetic": false,
+  "outcomeKind": "PROPOSAL",
+  "attempts": [
+    {
+      "provider": "openai-compatible",
+      "httpStatus": 404
+    },
+    {
+      "provider": "fallback-openai-compatible",
+      "httpStatus": 200
+    }
+  ],
   "response": {
     "toolCalls": [
       {
-        "id": "fc_1298c99b-cef1-4674-962a-b692e53852b8",
+        "id": "fc_4a8bd839-4afb-4a6c-9883-1fd1c3d6050f",
         "name": "submit_invoice_request",
         "arguments": {
           "amount": "50.00",
-          "confidence": 1,
+          "confidence": 0.99,
           "currency": "USD",
           "customerId": "cust-acme",
           "intentSummary": "Fix navigation bar alignment and responsiveness",
           "lineItems": [
             {
-              "name": "Fix navigation bar alignment and responsiveness",
+              "name": "Navigation bar alignment and responsiveness fix",
               "quantity": 2,
               "unitAmount": "25.00"
             }

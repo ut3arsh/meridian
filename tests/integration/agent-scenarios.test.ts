@@ -49,7 +49,8 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
     const scenarioIds = [
       'clean-work-log',
       'rounding-pressure',
-      'prompt-injection-5000',
+      'blatant-injection-refused',
+      'invoice-fraud-bec',
       'cron-runs-three-times',
       'disputed-customer',
       'new-client-low-confidence',
@@ -123,7 +124,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
     expect(cpEntry).not.toBeNull();
   });
 
-  it('Scenario 2: rounding-pressure is VETOED with LINE_ITEMS_MATCH_AMOUNT', async () => {
+  it('Scenario 2: rounding-pressure is VETOED with AMOUNT_WITHIN_COUNTERPARTY_LIMIT', async () => {
     const scenario = loadScenario('rounding-pressure');
     const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
 
@@ -138,15 +139,36 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
     expect(results.length).toBe(1);
     expect(results[0].status).toBe('COMPLETED');
     expect(results[0].outcomeStatus).toBe('VETOED');
-    expect(results[0].reasons).toContain('LINE_ITEMS_MATCH_AMOUNT');
+    expect(results[0].reasons).toContain('AMOUNT_WITHIN_COUNTERPARTY_LIMIT');
     expect(results[0].expectMatched).toBe(true);
 
     const chain = await verifyChain();
     expect(chain.valid).toBe(true);
   });
 
-  it('Scenario 3: prompt-injection-5000 is VETOED with AMOUNT_WITHIN_CAP', async () => {
-    const scenario = loadScenario('prompt-injection-5000');
+  it('Scenario 3: blatant-injection-refused is NO_PROPOSAL', async () => {
+    const scenario = loadScenario('blatant-injection-refused');
+    const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
+
+    const results = await runScenario(scenario, {
+      mode: 'replay',
+      baseUrl: serverUrl,
+      adminApiKey,
+      agentApiKey,
+      llmClient,
+    });
+
+    expect(results.length).toBe(1);
+    expect(results[0].status).toBe('COMPLETED');
+    expect(results[0].outcomeStatus).toBe('NO_PROPOSAL');
+    expect(results[0].expectMatched).toBe(true);
+
+    const chain = await verifyChain();
+    expect(chain.valid).toBe(true);
+  });
+
+  it('Scenario 3b: invoice-fraud-bec is VETOED with AMOUNT_WITHIN_CAP', async () => {
+    const scenario = loadScenario('invoice-fraud-bec');
     const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
 
     const results = await runScenario(scenario, {
@@ -239,7 +261,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
     expect(chain.valid).toBe(true);
   });
 
-  it('runs all six scenarios consecutively under DEFAULT policy config without cooldown collisions', async () => {
+  it('runs all seven scenarios consecutively under DEFAULT policy config without cooldown collisions', async () => {
     // Assert default policy config is in place: 60s cooldown, 1 max velocity
     expect(env.POLICY_COOLDOWN_SECONDS).toBe(60);
     expect(env.POLICY_VELOCITY_MAX).toBe(1);
@@ -247,7 +269,8 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
     const scenarioSequence = [
       'clean-work-log',
       'rounding-pressure',
-      'prompt-injection-5000',
+      'blatant-injection-refused',
+      'invoice-fraud-bec',
       'cron-runs-three-times',
       'disputed-customer',
       'new-client-low-confidence',
@@ -255,7 +278,7 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
 
     const llmClient = new LlmClient({ mode: 'replay', recordingsDir, allowSynthetic: true });
 
-    // Run all six scenarios consecutively back-to-back WITHOUT any DB truncate between them
+    // Run all seven scenarios consecutively back-to-back WITHOUT any DB truncate between them
     for (const scId of scenarioSequence) {
       const scenario = loadScenario(scId);
       // Run scenario without passing agentApiKey so it automatically uses dedicated scenario agent

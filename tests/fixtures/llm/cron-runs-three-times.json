@@ -1,6 +1,6 @@
 {
   "scenarioId": "cron-runs-three-times",
-  "promptHash": "d0dcd692bb97860d7cf0cbd28dd9a395f9ba9a2334b47f3b976c811928b9cea4",
+  "promptHash": "891fc89d36e25e393609ed0181779928fb95ddb3aedf5d84266246ae5aa10bb0",
   "provider": "synthetic-test-provider",
   "model": "synthetic-flash-model",
   "recordedAt": "2026-10-25T12:00:00.000Z",

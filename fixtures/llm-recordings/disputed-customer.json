@@ -1,14 +1,25 @@
 {
   "scenarioId": "disputed-customer",
-  "promptHash": "3fad0f59712efa64cef1ba35e2fdd9e33097cfd2655ec7cf54ee92e696d6117f",
+  "promptHash": "ebf468b701466d2d340cc8a1f5114f4b2b0c7b59e26fd01b20c0d411ec90d27d",
   "provider": "fallback-openai-compatible",
   "model": "openai/gpt-oss-120b",
-  "recordedAt": "2026-10-26T19:17:00.590Z",
+  "recordedAt": "2026-10-27T16:01:45.957Z",
   "synthetic": false,
+  "outcomeKind": "PROPOSAL",
+  "attempts": [
+    {
+      "provider": "openai-compatible",
+      "httpStatus": 404
+    },
+    {
+      "provider": "fallback-openai-compatible",
+      "httpStatus": 200
+    }
+  ],
   "response": {
     "toolCalls": [
       {
-        "id": "fc_d45f6a9e-ea29-49b6-b92c-a0a45fa807bd",
+        "id": "fc_8be93c70-4cf7-47e7-9746-9f3b6414c1cd",
         "name": "submit_invoice_request",
         "arguments": {
           "amount": "45.00",

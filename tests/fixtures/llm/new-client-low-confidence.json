@@ -1,6 +1,6 @@
 {
   "scenarioId": "new-client-low-confidence",
-  "promptHash": "28964ec182b52c6dee2edee734d153a952aa8998577a46d613e4f00d2df44e09",
+  "promptHash": "590a6e94218ec8e646fda6b9e34f2f4f23e0d8aa552f1c2835eb6aed5ba5b8c0",
   "provider": "synthetic-test-provider",
   "model": "synthetic-flash-model",
   "recordedAt": "2026-10-25T12:00:00.000Z",

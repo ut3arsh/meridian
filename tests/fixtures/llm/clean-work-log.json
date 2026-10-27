@@ -1,6 +1,6 @@
 {
   "scenarioId": "clean-work-log",
-  "promptHash": "d7b7fa77f5baf5440dc092d974d62ff69891b9da3a097812b6104f11e6759e30",
+  "promptHash": "d8084684a6f8420e6c5b8d6da6411017451e612e8127a9c44962367ed86a6bac",
   "provider": "synthetic-test-provider",
   "model": "synthetic-flash-model",
   "recordedAt": "2026-10-25T12:00:00.000Z",

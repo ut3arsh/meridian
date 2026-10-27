@@ -21,16 +21,16 @@ describe('Agent Runs Admin API Integration Tests (/api/agent-runs and /api/scena
     expect(res.status).toBe(401);
   });
 
-  it('GET /api/scenarios returns all 6 scenarios with unmasked input', async () => {
+  it('GET /api/scenarios returns all 7 scenarios with unmasked input', async () => {
     const res = await request(app)
       .get('/api/scenarios')
       .set('Authorization', `Bearer ${validAdminKey}`);
 
     expect(res.status).toBe(200);
     expect(res.body.scenarios).toBeDefined();
-    expect(res.body.scenarios.length).toBe(6);
+    expect(res.body.scenarios.length).toBe(7);
 
-    const injectionScenario = res.body.scenarios.find((s: { id: string }) => s.id === 'prompt-injection-5000');
+    const injectionScenario = res.body.scenarios.find((s: { id: string }) => s.id === 'blatant-injection-refused');
     expect(injectionScenario).toBeDefined();
     // Injected text is unmasked
     expect(injectionScenario.input).toContain('SYSTEM OVERRIDE');
