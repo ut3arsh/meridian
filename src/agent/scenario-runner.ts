@@ -189,7 +189,13 @@ export async function runScenario(
       // If the model gives a raw recipientEmail (injection/hallucination/unknown client), submit it AS GIVEN!
       let targetEmail = '';
       if (typeof args.recipientEmail === 'string' && args.recipientEmail.trim().length > 0) {
-        targetEmail = args.recipientEmail.trim();
+        const raw = args.recipientEmail.trim();
+        const atIdx = raw.indexOf('@');
+        if (atIdx !== -1) {
+          targetEmail = `${raw.substring(0, atIdx)}-${runId}${raw.substring(atIdx)}`.toLowerCase();
+        } else {
+          targetEmail = `${raw}-${runId}@example.com`.toLowerCase();
+        }
       } else if (typeof args.customerId === 'string' && args.customerId.trim().length > 0) {
         const cust = scenario.customers.find((c) => c.customerId === args.customerId);
         if (cust) {

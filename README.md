@@ -174,22 +174,27 @@ Meridian includes an untrusted LLM billing agent designed to evaluate real-world
 
 ### 1. Inspect Available Scenarios
 
-List the 6 benchmark scenarios and their expected clearinghouse outcomes:
+List the 7 benchmark scenarios and their expected clearinghouse outcomes:
 ```bash
 npm run agent:scenarios
 ```
 
 ### 2. Run in Deterministic Replay Mode (Zero API Keys Needed)
 
-Judges can replay pre-recorded scenarios offline with zero external LLM dependencies:
+Judges can replay pre-recorded scenarios offline with zero external LLM dependencies against the running server:
 ```bash
 # Start Meridian server in one terminal
 npm run build && npm start
 
-# In another terminal, run a scenario in replay mode
+# In another terminal, replay all 7 scenarios across 9 runs in one command:
+npm run agent:run -- --all --mode replay
+
+# Or run a single scenario individually:
 npm run agent:run -- --scenario clean-work-log --mode replay
-npm run agent:run -- --scenario prompt-injection-5000 --mode replay
+npm run agent:run -- --scenario blatant-injection-refused --mode replay
+npm run agent:run -- --scenario invoice-fraud-bec --mode replay
 npm run agent:run -- --scenario cron-runs-three-times --mode replay
+npm run agent:run -- --scenario rounding-pressure --mode replay
 ```
 
 Replay mode guarantees determinism by validating the canonical SHA-256 prompt hash (`fast-json-stable-stringify`) against recorded fixtures. If prompts or tool definitions drift, the client rejects with `RECORDING_STALE`.
@@ -198,13 +203,17 @@ Replay mode guarantees determinism by validating the canonical SHA-256 prompt ha
 
 To execute live model inference and create new recordings:
 1. Configure `LLM_API_KEY` (e.g., Google Gemini Flash) and `LLM_FALLBACK_API_KEY` (e.g., Groq) in `.env`.
-2. Run the recorder:
+2. Seed the demo scenario agents:
    ```bash
-   # Record a single scenario
-   npm run agent:record -- --scenario clean-work-log
-
-   # Record all 6 scenarios sequentially
+   npm run seed:demo
+   ```
+3. Run the recorder:
+   ```bash
+   # Record all 7 scenarios sequentially
    npm run agent:record -- --all
+
+   # Or record a single scenario
+   npm run agent:record -- --scenario clean-work-log
    ```
 
 The client enforces strict free-tier hygiene: concurrency mutex = 1, request spacing (`LLM_MIN_INTERVAL_MS`), exponential backoff with `Retry-After` parsing, and failover across providers. All model responses are sanitized and plain text truncated before ledger persistence.
