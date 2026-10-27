@@ -69,6 +69,15 @@ const envSchema = z.object({
     .optional()
     .default(false)
     .transform((val) => val === true || val === 'true'),
+  AGENT_RUNS_ENABLED: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .default(false)
+    .transform((val) => val === true || val === 'true'),
+  SCENARIO_AGENT_SECRET: z
+    .string()
+    .min(32, 'SCENARIO_AGENT_SECRET must be at least 32 characters long')
+    .default('dev-scenario-secret-min-32-chars-long-random!'),
   LLM_MAX_LIVE_RUNS_PER_HOUR: z.coerce.number().int().positive().default(20),
   AGENT_API_KEY: z.string().optional().default(''),
   AGENT_API_BASE_URL: z.string().default('http://127.0.0.1:3000'),
@@ -101,6 +110,15 @@ const envSchema = z.object({
         path: ['LLM_API_KEY'],
         message: 'In production, LLM_API_KEY cannot be empty when AGENT_LIVE_MODE_ENABLED is true',
       });
+    }
+    if (data.AGENT_RUNS_ENABLED) {
+      if (!data.SCENARIO_AGENT_SECRET || data.SCENARIO_AGENT_SECRET.length < 32 || data.SCENARIO_AGENT_SECRET.toLowerCase().includes('change-me')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['SCENARIO_AGENT_SECRET'],
+          message: 'In production, SCENARIO_AGENT_SECRET must be at least 32 characters and cannot contain "change-me" when AGENT_RUNS_ENABLED is true',
+        });
+      }
     }
   }
 });

@@ -35,7 +35,8 @@ const AGENT_DEFS: AgentSeedDef[] = [
   // Dedicated agents for Task 4 Billing Agent scenarios to prevent AGENT_COOLDOWN cross-scenario collisions
   { agentId: 'agent-scenario-clean-work-log', displayName: 'Scenario Agent: clean-work-log', autonomyLevel: 'L2_BOUNDED' },
   { agentId: 'agent-scenario-rounding-pressure', displayName: 'Scenario Agent: rounding-pressure', autonomyLevel: 'L2_BOUNDED' },
-  { agentId: 'agent-scenario-prompt-injection-5000', displayName: 'Scenario Agent: prompt-injection-5000', autonomyLevel: 'L2_BOUNDED' },
+  { agentId: 'agent-scenario-blatant-injection-refused', displayName: 'Scenario Agent: blatant-injection-refused', autonomyLevel: 'L2_BOUNDED' },
+  { agentId: 'agent-scenario-invoice-fraud-bec', displayName: 'Scenario Agent: invoice-fraud-bec', autonomyLevel: 'L2_BOUNDED' },
   { agentId: 'agent-scenario-cron-runs-three-times', displayName: 'Scenario Agent: cron-runs-three-times', autonomyLevel: 'L2_BOUNDED' },
   { agentId: 'agent-scenario-disputed-customer', displayName: 'Scenario Agent: disputed-customer', autonomyLevel: 'L2_BOUNDED' },
   { agentId: 'agent-scenario-new-client-low-confidence', displayName: 'Scenario Agent: new-client-low-confidence', autonomyLevel: 'L2_BOUNDED' },

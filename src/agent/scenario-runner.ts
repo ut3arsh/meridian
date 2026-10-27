@@ -8,8 +8,16 @@ export function getScenarioAgentId(scenarioId: string): string {
   return `agent-scenario-${scenarioId}`;
 }
 
-export function getScenarioApiKey(scenarioId: string): string {
-  return `mka_scenario_${scenarioId.replace(/[^a-zA-Z0-9]/g, '_')}_key32chars`;
+export function getScenarioApiKey(scenarioId: string, secret?: string): string {
+  const agentSecret =
+    secret ||
+    process.env.SCENARIO_AGENT_SECRET ||
+    'dev-scenario-secret-min-32-chars-long-random!';
+  const hmac = crypto
+    .createHmac('sha256', agentSecret)
+    .update(scenarioId)
+    .digest('base64url');
+  return `mka_s_${hmac}`;
 }
 
 export interface RunScenarioOptions {
