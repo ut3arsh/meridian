@@ -80,6 +80,11 @@ async function main() {
       Status: r.status,
       Outcome: r.outcomeStatus || 'N/A',
       Reasons: (r.reasons || []).join(', ') || '(none)',
+      Attempts:
+        (r.attempts || [])
+          .map((a) => (a.httpStatus ? `${a.provider}:${a.httpStatus}` : `${a.provider}:${a.errorKind}`))
+          .join(', ') || '-',
+      'Error Message': r.errorMessage ? r.errorMessage.substring(0, 50) : '-',
       'Expect Matched': r.expectMatched ? 'YES' : 'NO',
     }));
 

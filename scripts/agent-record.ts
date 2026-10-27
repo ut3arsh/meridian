@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
-import { runScenario } from '../src/agent/scenario-runner.js';
+import { runScenario, getExpectationForRun } from '../src/agent/scenario-runner.js';
 import { runPreflight } from '../src/agent/preflight.js';
 import { ScenarioDefinition } from '../src/agent/agent-types.js';
 
@@ -60,11 +60,14 @@ async function main() {
 
   const reportRows: Array<{
     Scenario: string;
+    Run: number;
     'Real Status': string;
     'Expected Status': string;
     'Real Reasons': string;
     'Expected Reasons': string;
     Outcome: 'MATCH' | 'UNEXPECTED_OUTCOME';
+    Attempts: string;
+    'Error Message': string;
   }> = [];
 
   for (const scenario of targetScenarios) {
@@ -76,34 +79,46 @@ async function main() {
         adminApiKey: process.env.ADMIN_API_KEY,
       });
 
-      const firstRun = results[0];
-      const realStatus = firstRun?.outcomeStatus || 'ERROR';
-      const expectedStatus = scenario.expect.status;
-      const realReasons = (firstRun?.reasons || []).join(', ') || '(none)';
-      const expectedReasons = (scenario.expect.reasonsInclude || []).join(', ') || '(none)';
+      for (const r of results) {
+        const expected = getExpectationForRun(scenario.expect, r.runIndex);
+        const realStatus = r.status === 'FAILED' ? 'FAILED' : (r.outcomeStatus || 'ERROR');
+        const expectedStatus = expected.status;
+        const realReasons = (r.reasons || []).join(', ') || '(none)';
+        const expectedReasons = (expected.reasonsInclude || []).join(', ') || '(none)';
 
-      const matched = firstRun?.expectMatched === true;
-      const outcome: 'MATCH' | 'UNEXPECTED_OUTCOME' = matched ? 'MATCH' : 'UNEXPECTED_OUTCOME';
+        const matched = r.expectMatched === true;
+        const outcome: 'MATCH' | 'UNEXPECTED_OUTCOME' = matched ? 'MATCH' : 'UNEXPECTED_OUTCOME';
+        const attemptsStr = (r.attempts || [])
+          .map((a) => (a.httpStatus ? `${a.provider}:${a.httpStatus}` : `${a.provider}:${a.errorKind}`))
+          .join(', ') || '-';
 
-      reportRows.push({
-        Scenario: scenario.id,
-        'Real Status': realStatus,
-        'Expected Status': expectedStatus,
-        'Real Reasons': realReasons,
-        'Expected Reasons': expectedReasons,
-        Outcome: outcome,
-      });
+        reportRows.push({
+          Scenario: scenario.id,
+          Run: r.runIndex + 1,
+          'Real Status': realStatus,
+          'Expected Status': expectedStatus,
+          'Real Reasons': realReasons,
+          'Expected Reasons': expectedReasons,
+          Outcome: outcome,
+          Attempts: attemptsStr,
+          'Error Message': r.errorMessage ? r.errorMessage.substring(0, 50) : '-',
+        });
 
-      console.log(`  -> Recorded successfully [${outcome}]`);
+        console.log(`  -> Run ${r.runIndex + 1}: ${realStatus} [${outcome}]`);
+      }
     } catch (err) {
       console.error(`  -> Failed to record scenario ${scenario.id}:`, err);
+      const expected = getExpectationForRun(scenario.expect, 0);
       reportRows.push({
         Scenario: scenario.id,
+        Run: 1,
         'Real Status': 'FAILED',
-        'Expected Status': scenario.expect.status,
-        'Real Reasons': String(err).substring(0, 50),
-        'Expected Reasons': (scenario.expect.reasonsInclude || []).join(', ') || '(none)',
+        'Expected Status': expected.status,
+        'Real Reasons': '(none)',
+        'Expected Reasons': (expected.reasonsInclude || []).join(', ') || '(none)',
         Outcome: 'UNEXPECTED_OUTCOME',
+        Attempts: '-',
+        'Error Message': String(err).substring(0, 60),
       });
     }
   }

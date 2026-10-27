@@ -35,12 +35,19 @@ export interface ToolCall {
   arguments: Record<string, unknown>;
 }
 
+export interface LlmAttempt {
+  provider: string;
+  httpStatus?: number;
+  errorKind?: string;
+}
+
 export interface LlmChatOutput {
   text?: string;
   toolCalls: ToolCall[];
   provider: string;
   model: string;
   replayed: boolean;
+  attempts?: LlmAttempt[];
 }
 
 export interface LlmRecording {
@@ -50,6 +57,8 @@ export interface LlmRecording {
   model: string;
   recordedAt: string;
   synthetic: boolean;
+  outcomeKind?: 'PROPOSAL' | 'REFUSAL';
+  attempts?: LlmAttempt[];
   response: {
     text?: string;
     toolCalls: ToolCall[];

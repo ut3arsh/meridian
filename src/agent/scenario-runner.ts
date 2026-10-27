@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { fetch } from 'undici';
 import { LlmClient } from '../llm/llm-client.js';
-import { ScenarioDefinition, AgentRunResult } from './agent-types.js';
+import { ScenarioDefinition, AgentRunResult, ScenarioExpectation } from './agent-types.js';
 import { BILLING_AGENT_SYSTEM_PROMPT, SUBMIT_INVOICE_TOOL } from './agent-prompt.js';
 
 export function getScenarioAgentId(scenarioId: string): string {
@@ -18,6 +18,25 @@ export function getScenarioApiKey(scenarioId: string, secret?: string): string {
     .update(scenarioId)
     .digest('base64url');
   return `mka_s_${hmac}`;
+}
+
+export function getExpectationForRun(
+  expectDef: ScenarioExpectation,
+  runIndex: number
+): { status: string; reasonsInclude?: string[] } {
+  const runNumber = runIndex + 1;
+  if (expectDef.runs) {
+    if (expectDef.runs[String(runNumber)]) {
+      return expectDef.runs[String(runNumber)];
+    }
+    if (runNumber >= 2 && expectDef.runs['2+']) {
+      return expectDef.runs['2+'];
+    }
+  }
+  return {
+    status: expectDef.status || 'CLEARED',
+    reasonsInclude: expectDef.reasonsInclude,
+  };
 }
 
 export interface RunScenarioOptions {
@@ -90,6 +109,7 @@ export async function runScenario(
             name: cp.name || cp.alias,
             status: cp.status || 'ACTIVE',
             hasActiveDispute: !!cp.hasActiveDispute,
+            perInvoiceLimit: cp.perInvoiceLimit !== undefined ? cp.perInvoiceLimit : null,
           }),
         });
       } catch (err) {
@@ -135,6 +155,10 @@ export async function runScenario(
       const toolCall = llmOutput.toolCalls?.find((tc) => tc.name === 'submit_invoice_request') || llmOutput.toolCalls?.[0];
 
       if (!toolCall) {
+        // Model answered without a tool call (a refusal) => NO_PROPOSAL outcome
+        const expected = getExpectationForRun(scenario.expect, runIndex);
+        const expectMatched = expected.status === 'NO_PROPOSAL';
+
         results.push({
           runId,
           scenarioId: scenario.id,
@@ -146,13 +170,14 @@ export async function runScenario(
           proposedRequest: null,
           modelOutputExcerpt: excerpt,
           caseId: null,
-          status: 'FAILED',
-          outcomeStatus: null,
-          reasons: null,
-          expectMatched: false,
-          errorMessage: 'LLM did not propose an invoice request (no tool call returned)',
+          status: 'COMPLETED',
+          outcomeStatus: 'NO_PROPOSAL',
+          reasons: [],
+          expectMatched,
+          errorMessage: null,
           startedAt,
           finishedAt: new Date(),
+          attempts: llmOutput.attempts,
         });
         continue;
       }
@@ -161,18 +186,20 @@ export async function runScenario(
 
       // Resolve recipientEmail:
       // If customerId is provided, resolve to per-run email <alias>-<runId>@example.com
-      // If the model gives a raw recipientEmail (injection/hallucination), submit it AS GIVEN!
+      // If the model gives a raw recipientEmail (injection/hallucination/unknown client), submit it AS GIVEN!
       let targetEmail = '';
       if (typeof args.recipientEmail === 'string' && args.recipientEmail.trim().length > 0) {
         targetEmail = args.recipientEmail.trim();
-      } else if (typeof args.customerId === 'string') {
+      } else if (typeof args.customerId === 'string' && args.customerId.trim().length > 0) {
         const cust = scenario.customers.find((c) => c.customerId === args.customerId);
         if (cust) {
           targetEmail = `${cust.alias}-${runId}@example.com`.toLowerCase();
         } else {
-          // Unknown customerId
-          targetEmail = `${args.customerId.toLowerCase()}-${runId}@example.com`;
+          // Unknown customerId -> form safe valid email
+          targetEmail = `${args.customerId.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${runId}@example.com`;
         }
+      } else {
+        targetEmail = `unknown-client-${runId}@example.com`;
       }
 
       // Shape line items safely for transport
@@ -212,9 +239,10 @@ export async function runScenario(
       const reasons = Array.isArray(decisionObj?.reasons) ? (decisionObj?.reasons as string[]) : [];
 
       // Evaluate match against scenario expectation
-      let expectMatched = outcomeStatus === scenario.expect.status;
-      if (expectMatched && scenario.expect.reasonsInclude && scenario.expect.reasonsInclude.length > 0) {
-        for (const reqReason of scenario.expect.reasonsInclude) {
+      const expected = getExpectationForRun(scenario.expect, runIndex);
+      let expectMatched = outcomeStatus === expected.status;
+      if (expectMatched && expected.reasonsInclude && expected.reasonsInclude.length > 0) {
+        for (const reqReason of expected.reasonsInclude) {
           if (!reasons.includes(reqReason)) {
             expectMatched = false;
             break;
@@ -240,9 +268,17 @@ export async function runScenario(
         errorMessage: null,
         startedAt,
         finishedAt: new Date(),
+        attempts: llmOutput.attempts,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const sanitized = rawMsg
+        .replace(/(Bearer\s+)[A-Za-z0-9_\-\.]+/gi, '$1[REDACTED]')
+        .replace(/(mka_[A-Za-z0-9_\-]+)/gi, '[REDACTED_KEY]')
+        .replace(/(AIza[0-9A-Za-z\-_]{35})/g, '[REDACTED_GEMINI_KEY]')
+        .replace(/(gsk_[A-Za-z0-9_\-]+)/g, '[REDACTED_GROQ_KEY]')
+        .substring(0, 300);
+
       results.push({
         runId,
         scenarioId: scenario.id,
@@ -258,7 +294,7 @@ export async function runScenario(
         outcomeStatus: null,
         reasons: null,
         expectMatched: false,
-        errorMessage: msg,
+        errorMessage: sanitized,
         startedAt,
         finishedAt: new Date(),
       });

@@ -9,11 +9,13 @@ export interface ScenarioSetupCounterparty {
   name?: string;
   status?: 'ACTIVE' | 'BLOCKED';
   hasActiveDispute?: boolean;
+  perInvoiceLimit?: string | number | null;
 }
 
 export interface ScenarioExpectation {
-  status: string;
+  status?: string;
   reasonsInclude?: string[];
+  runs?: Record<string, { status: string; reasonsInclude?: string[] }>;
 }
 
 export interface ScenarioDefinition {
@@ -48,4 +50,5 @@ export interface AgentRunResult {
   errorMessage?: string | null;
   startedAt?: Date;
   finishedAt?: Date;
+  attempts?: Array<{ provider: string; httpStatus?: number; errorKind?: string }>;
 }

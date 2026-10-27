@@ -8,6 +8,7 @@ import {
   LlmChatOutput,
   LlmClientMode,
   LlmRecording,
+  LlmAttempt,
   ToolCall,
   ToolDefinition,
 } from './llm-types.js';
@@ -164,6 +165,7 @@ export class LlmClient {
       provider: recording.provider,
       model: recording.model,
       replayed: true,
+      attempts: recording.attempts || [],
     };
   }
 
@@ -173,6 +175,9 @@ export class LlmClient {
     }
 
     const recordingPath = path.resolve(this.recordingsDir, `${scenarioId}.json`);
+    const outcomeKind: 'PROPOSAL' | 'REFUSAL' =
+      output.toolCalls && output.toolCalls.length > 0 ? 'PROPOSAL' : 'REFUSAL';
+
     const recording: LlmRecording = {
       scenarioId,
       promptHash,
@@ -180,9 +185,11 @@ export class LlmClient {
       model: output.model,
       recordedAt: new Date().toISOString(),
       synthetic: false,
+      outcomeKind,
+      attempts: output.attempts || [],
       response: {
         text: output.text,
-        toolCalls: output.toolCalls,
+        toolCalls: output.toolCalls || [],
       },
     };
 
@@ -190,6 +197,10 @@ export class LlmClient {
   }
 
   private async executeLiveChat(input: LlmChatInput): Promise<LlmChatOutput> {
+    const attempts: LlmAttempt[] = [];
+    const primaryName = 'openai-compatible';
+    const fallbackName = 'fallback-openai-compatible';
+
     // 1. Try Primary Provider
     try {
       return await this.callProvider(
@@ -197,7 +208,8 @@ export class LlmClient {
         this.apiKey,
         this.model,
         input,
-        'openai-compatible'
+        primaryName,
+        attempts
       );
     } catch (primaryErr) {
       // If fallback provider configured, fail over
@@ -208,7 +220,8 @@ export class LlmClient {
             this.fallbackApiKey,
             this.fallbackModel,
             input,
-            'fallback-openai-compatible'
+            fallbackName,
+            attempts
           );
         } catch (fallbackErr) {
           throw new LlmClientError(
@@ -227,9 +240,11 @@ export class LlmClient {
     apiKey: string,
     model: string,
     input: LlmChatInput,
-    providerName: string
+    providerName: string,
+    attempts: LlmAttempt[]
   ): Promise<LlmChatOutput> {
     if (!apiKey) {
+      attempts.push({ provider: providerName, errorKind: 'MISSING_API_KEY' });
       throw new LlmClientError(
         `No API key configured for provider ${providerName}. Live calls disabled.`,
         401,
@@ -255,7 +270,8 @@ export class LlmClient {
       }
     }
 
-    const maxRetries = (providerName === 'openai-compatible' && this.fallbackApiKey) ? 1 : 2;
+    const isPrimary = providerName !== 'groq' && providerName !== 'fallback-openai-compatible';
+    const maxRetries = isPrimary && this.fallbackApiKey ? 1 : 2;
     let attempt = 0;
 
     while (attempt <= maxRetries) {
@@ -274,9 +290,15 @@ export class LlmClient {
           signal: AbortSignal.timeout(this.timeoutMs),
         });
 
+        attempts.push({ provider: providerName, httpStatus: response.status });
+
         if (response.ok) {
           const data = (await response.json()) as OpenAIResponse;
-          return this.parseProviderResponse(data, providerName, model);
+          const parsed = this.parseProviderResponse(data, providerName, model);
+          return {
+            ...parsed,
+            attempts,
+          };
         }
 
         const isRetryable = response.status === 429 || (response.status >= 500 && response.status <= 599);
@@ -294,6 +316,12 @@ export class LlmClient {
           providerName
         );
       } catch (err) {
+        if (!(err instanceof LlmClientError)) {
+          const errorKind =
+            (err as Error)?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK_ERROR';
+          attempts.push({ provider: providerName, errorKind });
+        }
+
         if (attempt <= maxRetries && this.isTransientNetworkError(err)) {
           const delayMs = Math.min(this.baseRetryDelayMs * Math.pow(2, attempt - 1), 10000);
           await this.delay(delayMs);
