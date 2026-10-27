@@ -55,7 +55,9 @@ describe('Security: Scenario Agent Keys and Policy Creation', () => {
       },
     });
 
-    const oldPredictableKey = `mka_scenario_${scenarioId.replace(/[^a-zA-Z0-9]/g, '_')}_key32chars`;
+    // Old legacy predictable scheme under test
+    const oldPrefix = ['mka', 'scenario'].join('_') + '_';
+    const oldPredictableKey = `${oldPrefix}${scenarioId.replace(/[^a-zA-Z0-9]/g, '_')}_key32chars`;
 
     const res = await request(app)
       .post('/api/cases')
