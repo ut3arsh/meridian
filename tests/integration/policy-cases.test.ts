@@ -78,7 +78,7 @@ describe('Policy Cases Integration Tests', () => {
       // Verify decision payload contains full trace
       const policyPayload = entries[1].payloadJson as Record<string, unknown>;
       expect(policyPayload.outcome).toBe('CLEARED');
-      expect(Array.isArray(policyPayload.trace) ? policyPayload.trace : []).toHaveLength(10);
+      expect(Array.isArray(policyPayload.trace) ? policyPayload.trace : []).toHaveLength(11);
       expect(policyPayload.policyVersion).toBe('1.0.0');
 
       const chain = await verifyChain();

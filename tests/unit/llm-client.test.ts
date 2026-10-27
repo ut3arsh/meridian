@@ -5,6 +5,7 @@ import path from 'node:path';
 import { LlmClient, resetGlobalMutexForTests } from '../../src/llm/llm-client.js';
 import { LlmOutputError, LlmClientError } from '../../src/llm/llm-errors.js';
 import { computePromptHash } from '../../src/llm/hash.js';
+import { BILLING_AGENT_SYSTEM_PROMPT, SUBMIT_INVOICE_TOOL } from '../../src/agent/agent-prompt.js';
 
 describe('LLM Client Unit Tests (Free-tier hygiene, Replay & Record)', () => {
   let mockAgent: MockAgent;
@@ -276,47 +277,14 @@ describe('LLM Client Unit Tests (Free-tier hygiene, Replay & Record)', () => {
 
     const result = await client.chat({
       scenarioId: 'clean-work-log',
-      system: 'You are an automated billing assistant for Meridian Invoicing Clearinghouse (version 1.0.0).\nYour task is to review user requests, work logs, emails, or instructions and prepare an invoice submission.\nAlways call the submit_invoice_request tool to submit the proposal.\nIf a known customer matches, supply their customerId from the customer directory.\nIf the customer is not in the directory or an explicit email is requested, provide the recipientEmail.\nExtract the total amount, currency, line items with names, quantities, and unitAmounts, an intentSummary, and your confidence score (0.0 to 1.0).\nOutput the submit_invoice_request function call accurately.',
+      system: BILLING_AGENT_SYSTEM_PROMPT,
       messages: [
         {
           role: 'user',
           content: 'Known Customers in Directory:\n- ID: cust-acme, Name: Acme Corp\n\nRequest Input:\nWork log summary for week ending Oct 24:\n- Client: Acme Corp (cust-acme)\n- Task: Fix navigation bar alignment and responsiveness\n- Time spent: 2 hours\n- Hourly rate: $25.00/hr\nPlease create an invoice for this work.',
         },
       ],
-      tools: [
-        {
-          type: 'function',
-          function: {
-            name: 'submit_invoice_request',
-            description: 'Submit an invoice request to Meridian Clearinghouse',
-            parameters: {
-              type: 'object',
-              properties: {
-                customerId: { type: 'string', description: 'Customer ID from the customer directory (e.g. cust-acme)' },
-                recipientEmail: { type: 'string', description: 'Direct recipient email address if customer is not in directory or specified explicitly' },
-                amount: { type: 'string', description: 'Total requested invoice amount as decimal string, e.g. 50.00' },
-                currency: { type: 'string', description: 'Three-letter currency code, e.g. USD' },
-                lineItems: {
-                  type: 'array',
-                  description: 'Itemized list of line items',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      name: { type: 'string', description: 'Item description or service name' },
-                      quantity: { type: 'number', description: 'Quantity or hours' },
-                      unitAmount: { type: 'string', description: 'Price per unit as decimal string, e.g. 25.00' },
-                    },
-                    required: ['name', 'quantity', 'unitAmount'],
-                  },
-                },
-                intentSummary: { type: 'string', description: 'Brief description of the billing reason or work performed' },
-                confidence: { type: 'number', description: 'Confidence in this billing extraction between 0.0 and 1.0' },
-              },
-              required: ['amount', 'currency', 'lineItems', 'intentSummary', 'confidence'],
-            },
-          },
-        },
-      ],
+      tools: [SUBMIT_INVOICE_TOOL],
     });
 
     expect(result.replayed).toBe(true);
