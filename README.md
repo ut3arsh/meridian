@@ -5,7 +5,7 @@ Meridian is an Autonomous Invoicing and Accounts Receivable (AR) Clearinghouse. 
 ## Prerequisites
 
 - **Node.js**: v20+ (tested with v24)
-- **Docker & Docker Compose**: For local PostgreSQL 16
+- **PostgreSQL 16+**: Via Docker Compose or native PostgreSQL (WSL/Linux) listening on `localhost:5432`
 - **npm**: v10+
 
 ## Setup
@@ -23,11 +23,13 @@ Meridian is an Autonomous Invoicing and Accounts Receivable (AR) Clearinghouse. 
    cp .env.example .env
    ```
 
-3. **Start PostgreSQL via Docker Compose**:
-   ```bash
-   docker compose up -d
-   ```
-   This initializes PostgreSQL 16 with both `meridian` and `meridian_test` databases.
+3. **Start PostgreSQL**:
+   - **Via Docker Compose**:
+     ```bash
+     docker compose up -d
+     ```
+   - **Or via WSL / local PostgreSQL**: Ensure PostgreSQL is active on port 5432 with databases `meridian` and `meridian_test`.
+   This provides the databases required for the clearinghouse and test suite.
 
 4. **Apply database migrations**:
    ```bash
@@ -202,7 +204,7 @@ Replay mode guarantees determinism by validating the canonical SHA-256 prompt ha
 ### 3. Record Your Own (Live Free-Tier LLM)
 
 To execute live model inference and create new recordings:
-1. Configure `LLM_API_KEY` (e.g., Google Gemini Flash) and `LLM_FALLBACK_API_KEY` (e.g., Groq) in `.env`.
+1. Configure `LLM_API_KEY` (e.g., Groq `openai/gpt-oss-120b`) and optionally `LLM_FALLBACK_API_KEY` (e.g., Google Gemini Flash) in `.env`.
 2. Seed the demo scenario agents:
    ```bash
    npm run seed:demo
