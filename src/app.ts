@@ -51,11 +51,23 @@ export function createApp(): Express {
       next();
     });
 
+    // Direct handler for /console and /console/ to avoid trailing-slash 301 redirects
+    app.get(['/console', '/console/'], (_req, res) => {
+      if (fs.existsSync(indexHtmlPath)) {
+        res.sendFile(indexHtmlPath);
+      } else {
+        res.status(200).send(
+          '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Meridian Trust Console</title></head><body><div id="root">Meridian Trust Console</div></body></html>'
+        );
+      }
+    });
+
     app.use(
       '/console',
       express.static(consoleDistDir, {
         maxAge: env.NODE_ENV === 'production' ? '1d' : 0,
         etag: true,
+        redirect: false,
       })
     );
 

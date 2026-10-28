@@ -1,0 +1,349 @@
+import { z } from 'zod';
+
+const STORAGE_KEY = 'meridian_api_key';
+
+export function getStoredApiKey(): string | null {
+  try {
+    return sessionStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredApiKey(key: string): void {
+  sessionStorage.setItem(STORAGE_KEY, key.trim());
+}
+
+export function clearStoredApiKey(): void {
+  sessionStorage.removeItem(STORAGE_KEY);
+}
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly details?: unknown
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export async function fetchApi<T>(
+  endpoint: string,
+  options: RequestInit = {},
+  schema?: z.ZodType<T>
+): Promise<T> {
+  const token = getStoredApiKey();
+  const headers = new Headers(options.headers ?? {});
+
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+  if (options.body && typeof options.body === 'string' && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(endpoint, {
+    ...options,
+    headers,
+  });
+
+  const contentType = response.headers.get('content-type') ?? '';
+  const isJson = contentType.includes('application/json');
+  const data = isJson ? await response.json() : await response.text();
+
+  if (!response.ok) {
+    let errorCode = 'HTTP_ERROR';
+    let errorMessage = `Request failed with status ${response.status}`;
+    let errorDetails: unknown = undefined;
+
+    if (isJson && typeof data === 'object' && data !== null) {
+      const errObj = (data as { error?: unknown }).error;
+      if (typeof errObj === 'string') {
+        errorMessage = errObj;
+        errorCode = errObj;
+      } else if (typeof errObj === 'object' && errObj !== null) {
+        const casted = errObj as { code?: string; message?: string; details?: unknown };
+        errorCode = casted.code ?? errorCode;
+        errorMessage = casted.message ?? errorMessage;
+        errorDetails = casted.details;
+      }
+    }
+
+    throw new ApiError(response.status, errorCode, errorMessage, errorDetails);
+  }
+
+  if (schema) {
+    const parsed = schema.safeParse(data);
+    if (!parsed.success) {
+      throw new ApiError(500, 'SCHEMA_VALIDATION_ERROR', 'API response schema mismatch', parsed.error);
+    }
+    return parsed.data;
+  }
+
+  return data as T;
+}
+
+// Schemas
+export const RoleResponseSchema = z.object({
+  role: z.enum(['admin', 'viewer']),
+});
+
+export const PublicConfigSchema = z.object({
+  liveModeEnabled: z.boolean(),
+  viewerCanRunReplay: z.boolean(),
+  policySummary: z.object({
+    softFloor: z.number(),
+    hardCeiling: z.number(),
+    hardRules: z.array(z.string()),
+    softRules: z.array(z.string()),
+  }),
+});
+
+export const LedgerVerifyResultSchema = z.object({
+  valid: z.boolean(),
+  entriesChecked: z.number(),
+  headSequence: z.number().nullable(),
+  headHash: z.string().nullable(),
+  firstBrokenSequence: z.number().nullable(),
+  reason: z.string().nullable(),
+});
+
+export const PolicyTraceItemSchema = z.object({
+  ruleId: z.string(),
+  kind: z.string(),
+  passed: z.boolean(),
+  detail: z.string().optional(),
+});
+
+export const CaseRecordSchema = z.object({
+  id: z.string(),
+  agentId: z.string(),
+  counterpartyId: z.string(),
+  recipientEmail: z.string(),
+  amount: z.union([z.string(), z.number()]),
+  currency: z.string(),
+  status: z.string(),
+  invoiceId: z.string().nullable().optional(),
+  idempotencyKey: z.string(),
+  requestHash: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  policyDecision: z
+    .object({
+      outcome: z.string(),
+      reasons: z.array(z.string()),
+    })
+    .optional(),
+  reasons: z.array(z.string()).optional(),
+  decisionTraceJson: z.unknown().optional(),
+  configSnapshotJson: z.unknown().optional(),
+  agent: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      autonomyLevel: z.string(),
+    })
+    .optional(),
+  counterparty: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      status: z.string(),
+    })
+    .optional(),
+});
+
+export type CaseRecord = z.infer<typeof CaseRecordSchema>;
+
+export const StoredLedgerEntrySchema = z.object({
+  sequenceNum: z.union([z.number(), z.string()]),
+  entryUuid: z.string().optional(),
+  caseId: z.string().nullable(),
+  actionType: z.string(),
+  amount: z.union([z.string(), z.number()]).nullable(),
+  currency: z.string().nullable(),
+  status: z.string().nullable(),
+  payloadCanonical: z.string(),
+  payloadJson: z.unknown(),
+  payloadHash: z.string(),
+  previousHash: z.string(),
+  currentHash: z.string(),
+  recordedAt: z.string(),
+});
+
+export type StoredLedgerEntry = z.infer<typeof StoredLedgerEntrySchema>;
+
+export const CounterpartyRecordSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.string(),
+  hasActiveDispute: z.boolean(),
+  perInvoiceLimit: z.union([z.number(), z.string()]),
+  paypalPayerId: z.string().nullable().optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+
+export type CounterpartyRecord = z.infer<typeof CounterpartyRecordSchema>;
+
+export const AgentRecordSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  autonomyLevel: z.string(),
+  isActive: z.boolean(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+
+export type AgentRecord = z.infer<typeof AgentRecordSchema>;
+
+export const ScenarioItemSchema = z.object({
+  id: z.string(),
+  description: z.string(),
+  expectedOutcome: z.string(),
+  request: z.object({
+    recipientEmail: z.string(),
+    amount: z.union([z.number(), z.string()]),
+    currency: z.string(),
+    serviceDescription: z.string(),
+  }),
+});
+
+export type ScenarioItem = z.infer<typeof ScenarioItemSchema>;
+
+export const AgentRunResultSchema = z.object({
+  id: z.string(),
+  scenarioId: z.string(),
+  mode: z.string(),
+  agentProposal: z.object({
+    toolCall: z.unknown(),
+    modelText: z.string(),
+    provider: z.string(),
+    model: z.string(),
+    recordedAt: z.string(),
+    confidence: z.number().nullable(),
+    replayed: z.boolean(),
+  }),
+  decisionOutcome: z.string(),
+  decisionReasons: z.array(z.string()),
+  decisionTrace: z.unknown().optional(),
+  caseRecord: z.unknown().optional(),
+});
+
+export type AgentRunResult = z.infer<typeof AgentRunResultSchema>;
+
+// Typed API operations
+export const api = {
+  getMe: () => fetchApi('/api/me', { method: 'GET' }, RoleResponseSchema),
+  getPublicConfig: () => fetchApi('/api/config/public', { method: 'GET' }, PublicConfigSchema),
+  verifyLedger: () => fetchApi('/api/ledger/verify', { method: 'GET' }, LedgerVerifyResultSchema),
+
+  getCases: (params?: {
+    status?: string;
+    agentId?: string;
+    recipientEmail?: string;
+    from?: string;
+    to?: string;
+    limit?: number;
+    cursor?: string;
+  }) => {
+    const q = new URLSearchParams();
+    if (params?.status) q.set('status', params.status);
+    if (params?.agentId) q.set('agentId', params.agentId);
+    if (params?.recipientEmail) q.set('recipientEmail', params.recipientEmail);
+    if (params?.from) q.set('from', params.from);
+    if (params?.to) q.set('to', params.to);
+    if (params?.limit) q.set('limit', String(params.limit));
+    if (params?.cursor) q.set('cursor', params.cursor);
+    const qs = q.toString();
+    return fetchApi(`/api/cases${qs ? `?${qs}` : ''}`, { method: 'GET' }, z.array(CaseRecordSchema));
+  },
+
+  getCase: (id: string) => fetchApi(`/api/cases/${id}`, { method: 'GET' }, CaseRecordSchema),
+
+  getCaseLedger: (id: string) =>
+    fetchApi(`/api/cases/${id}/ledger`, { method: 'GET' }, z.array(StoredLedgerEntrySchema)),
+
+  approveCase: (id: string, body: { approver: string; note?: string }) =>
+    fetchApi<{ ok: boolean; caseId: string; status: string }>(`/api/cases/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  rejectCase: (id: string, body: { approver: string; note: string }) =>
+    fetchApi<{ ok: boolean; caseId: string; status: string }>(`/api/cases/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  getLedgerEntries: (params?: { caseId?: string; actionType?: string; afterSequence?: number; limit?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.caseId) q.set('caseId', params.caseId);
+    if (params?.actionType) q.set('actionType', params.actionType);
+    if (params?.afterSequence !== undefined) q.set('afterSequence', String(params.afterSequence));
+    if (params?.limit) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    return fetchApi<{ entries: StoredLedgerEntry[]; nextCursor: number | null }>(
+      `/api/ledger/entries${qs ? `?${qs}` : ''}`,
+      { method: 'GET' }
+    );
+  },
+
+  getCounterparties: () =>
+    fetchApi('/api/counterparties', { method: 'GET' }, z.array(CounterpartyRecordSchema)),
+
+  updateCounterparty: (
+    id: string,
+    data: { status?: string; hasActiveDispute?: boolean; perInvoiceLimit?: number }
+  ) =>
+    fetchApi<CounterpartyRecord>(`/api/counterparties/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
+  getAgents: () => fetchApi('/api/agents', { method: 'GET' }, z.array(AgentRecordSchema)),
+
+  updateAgent: (id: string, data: { autonomyLevel?: string; isActive?: boolean }) =>
+    fetchApi<AgentRecord>(`/api/agents/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
+  getPolicy: () =>
+    fetchApi<{
+      activePolicy: {
+        softFloorAmount: number;
+        hardCeilingAmount: number;
+        rules: Record<string, { kind: string; threshold?: number; allowed?: boolean }>;
+      };
+      isFrozen: boolean;
+      sha256: string;
+    }>('/api/policy', { method: 'GET' }),
+
+  getScenarios: () =>
+    fetchApi<{ scenarios: ScenarioItem[] }>('/api/scenarios', { method: 'GET' }),
+
+  runAgent: (body: { scenarioId: string; mode: 'replay' | 'live' }) =>
+    fetchApi<AgentRunResult>('/api/agent-runs', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  getTrustSummary: () =>
+    fetchApi<unknown>('/api/trust/summary', { method: 'GET' }),
+  getTrustRuleResults: (params?: { page?: number; limit?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.page) q.set('page', String(params.page));
+    if (params?.limit) q.set('limit', String(params.limit));
+    const qs = q.toString();
+    return fetchApi<unknown>(`/api/trust/rule-results${qs ? `?${qs}` : ''}`, { method: 'GET' });
+  },
+  getTrustReceivables: () =>
+    fetchApi<unknown>('/api/trust/receivables', { method: 'GET' }),
+};
