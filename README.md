@@ -220,5 +220,52 @@ To execute live model inference and create new recordings:
 
 The client enforces strict free-tier hygiene: concurrency mutex = 1, request spacing (`LLM_MIN_INTERVAL_MS`), exponential backoff with `Retry-After` parsing, and failover across providers. All model responses are sanitized and plain text truncated before ledger persistence.
 
+---
+
+## Meridian Trust Console (Task 5A)
+
+The **Meridian Trust Console** is a ledger-grade, fintech UI built with React 19, TypeScript, and AG Grid Community Quartz Theme.
+
+### Quick Start
+1. **Seed demo data (~40 cases across all statuses)**:
+   ```bash
+   npm run seed:console-demo
+   ```
+2. **Build and start production server**:
+   ```bash
+   npm run build
+   npm start
+   ```
+   Navigate to `http://localhost:3000/console`.
+
+3. **Or run Vite in hot-reloading dev mode**:
+   ```bash
+   # In terminal 1: run Meridian backend
+   npm run dev
+
+   # In terminal 2: run console dev server
+   npm run console:dev
+   ```
+   Open `http://localhost:5173/console/`.
+
+4. **Run Smoke Test**:
+   ```bash
+   npm run smoke:test
+   ```
+
+### Roles & Authentication
+Sign in using your environment keys:
+- **`ADMIN_API_KEY`**: Full administrative access to approve/reject escalated cases, modify counterparty limits, update agent autonomy levels, and trigger live agent runs.
+- **`VIEWER_API_KEY`**: Read-only operator access. Mutating actions return 403 `READ_ONLY_ROLE`. Viewers can execute replay scenario evaluations when `VIEWER_CAN_RUN_REPLAY=true` is enabled, capped by `VIEWER_REPLAY_RUNS_PER_HOUR`.
+
+### Views
+- **Case Queue**: AG Grid table with column filters, "Needs Review" quick filter, admin Approve/Reject modals, policy evaluation trace tables, config snapshots, and case-specific ledger chains.
+- **Ledger Audit & Tamper Lab**: Complete audit ledger with hash verification. The **Tamper Lab** loads entries into browser memory, allowing operators to test client-side WebCrypto SHA-256 verification and tamper detection without mutating server data.
+- **Counterparties & Agents**: Directory with in-grid status and limit editing for admins.
+- **Agent Lab**: Side-by-side comparison of autonomous agent proposals against Meridian policy decisions, with replay execution and cooldown rate-limit indicators.
+- **Policy**: Frozen policy rules, thresholds ($1,000 soft floor, $5,000 hard ceiling), and SHA-256 policy digest.
+- **Trust Report**: Telemetry preview for Task 5B AG Studio analytics.
+
+
 
 
