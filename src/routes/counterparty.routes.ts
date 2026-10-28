@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { adminAuthMiddleware } from '../middleware/auth.js';
+import { userAuthMiddleware, adminAuthMiddleware } from '../middleware/auth.js';
 import { env } from '../config/env.js';
 import {
   createCounterparty,
@@ -10,8 +10,6 @@ import {
 } from '../services/counterparty.service.js';
 
 export const counterpartyRouter = Router();
-
-counterpartyRouter.use(adminAuthMiddleware);
 
 const perInvoiceLimitSchema = z
   .union([z.number(), z.string()])
@@ -56,8 +54,10 @@ const patchCounterpartyBodySchema = z
     'Must provide at least one field to update'
   );
 
+// GET /api/counterparties (Viewer + Admin)
 counterpartyRouter.get(
   '/',
+  userAuthMiddleware,
   async (_req: Request, res: Response, next: NextFunction) => {
     try {
       const counterparties = await listCounterparties();
@@ -68,8 +68,10 @@ counterpartyRouter.get(
   }
 );
 
+// POST /api/counterparties (Admin only; Viewer gets 403 READ_ONLY_ROLE)
 counterpartyRouter.post(
   '/',
+  adminAuthMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const parsed = createCounterpartyBodySchema.parse(req.body);
@@ -81,8 +83,10 @@ counterpartyRouter.post(
   }
 );
 
+// PATCH /api/counterparties/:id (Admin only; Viewer gets 403 READ_ONLY_ROLE)
 counterpartyRouter.patch(
   '/:id',
+  adminAuthMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id as string;

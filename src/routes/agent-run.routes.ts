@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { AgentRunStatus } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import { env } from '../config/env.js';
-import { adminAuthMiddleware } from '../middleware/auth.js';
+import { userAuthMiddleware } from '../middleware/auth.js';
+import { ForbiddenError } from '../lib/errors.js';
 import { runScenario } from '../agent/scenario-runner.js';
 import { ScenarioDefinition } from '../agent/agent-types.js';
 
@@ -13,6 +14,13 @@ export const agentRunRouter = Router();
 
 // In-memory mutex for agent runs: only 1 run allowed at a time
 let isRunInProgress = false;
+
+// In-memory timestamps for viewer replay rate limiting
+let viewerReplayTimestamps: number[] = [];
+
+export function resetViewerReplayRateLimit(): void {
+  viewerReplayTimestamps = [];
+}
 
 export function resetRunMutexForTests(): void {
   isRunInProgress = false;
@@ -57,10 +65,10 @@ function loadScenarioById(id: string): ScenarioDefinition | null {
   }
 }
 
-// 1. GET /api/scenarios (Admin auth)
+// 1. GET /api/scenarios (Viewer + Admin)
 agentRunRouter.get(
   '/scenarios',
-  adminAuthMiddleware,
+  userAuthMiddleware,
   async (_req: Request, res: Response, next: NextFunction) => {
     try {
       const scenarios = loadScenarios();
@@ -71,13 +79,35 @@ agentRunRouter.get(
   }
 );
 
-// 2. POST /api/agent-runs (Admin auth)
+// 2. POST /api/agent-runs (Admin, or Viewer if VIEWER_CAN_RUN_REPLAY with mode replay)
 agentRunRouter.post(
   '/agent-runs',
-  adminAuthMiddleware,
+  userAuthMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const parsed = runBodySchema.parse(req.body);
+
+      // Check role permissions
+      if (req.userRole === 'viewer') {
+        if (!env.VIEWER_CAN_RUN_REPLAY) {
+          throw new ForbiddenError('READ_ONLY_ROLE', 'Read-only viewer cannot run scenarios');
+        }
+        if (parsed.mode !== 'replay') {
+          throw new ForbiddenError('READ_ONLY_ROLE', 'Viewer role may only trigger replay runs');
+        }
+        // Check hourly rate limit for viewer replays
+        const now = Date.now();
+        const windowStart = now - 3600 * 1000;
+        viewerReplayTimestamps = viewerReplayTimestamps.filter((t) => t >= windowStart);
+        if (viewerReplayTimestamps.length >= env.VIEWER_REPLAY_RUNS_PER_HOUR) {
+          res.status(429).json({
+            error: 'RATE_LIMIT_EXCEEDED',
+            message: `Viewer replay hourly limit reached (${env.VIEWER_REPLAY_RUNS_PER_HOUR}/hour)`,
+          });
+          return;
+        }
+        viewerReplayTimestamps.push(now);
+      }
 
       // Check in-memory mutex
       if (isRunInProgress) {
@@ -196,10 +226,10 @@ agentRunRouter.post(
   }
 );
 
-// 3. GET /api/agent-runs (Admin auth)
+// 3. GET /api/agent-runs (Viewer + Admin)
 agentRunRouter.get(
   '/agent-runs',
-  adminAuthMiddleware,
+  userAuthMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const scenarioId = req.query.scenarioId as string | undefined;
@@ -218,10 +248,10 @@ agentRunRouter.get(
   }
 );
 
-// 4. GET /api/agent-runs/:id (Admin auth)
+// 4. GET /api/agent-runs/:id (Viewer + Admin)
 agentRunRouter.get(
   '/agent-runs/:id',
-  adminAuthMiddleware,
+  userAuthMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id as string;

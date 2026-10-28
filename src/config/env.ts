@@ -28,6 +28,18 @@ const envSchema = z.object({
   TEST_DATABASE_URL: z.string().optional(),
   ACTION_TOKEN_SECRET: z.string().min(32, 'ACTION_TOKEN_SECRET must be at least 32 characters long'),
   ADMIN_API_KEY: z.string().min(32, 'ADMIN_API_KEY must be at least 32 characters long'),
+  VIEWER_API_KEY: z.string().min(32, 'VIEWER_API_KEY must be at least 32 characters long').optional(),
+  VIEWER_CAN_RUN_REPLAY: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .default(false)
+    .transform((val) => val === true || val === 'true'),
+  VIEWER_REPLAY_RUNS_PER_HOUR: z.coerce.number().int().positive().default(10),
+  CONSOLE_ENABLED: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .default(true)
+    .transform((val) => val === true || val === 'true'),
 
   POLICY_PER_INVOICE_CAP: z.string().default('100.00'),
   POLICY_VELOCITY_WINDOW_DAYS: z.coerce.number().int().positive().default(7),
@@ -88,6 +100,13 @@ const envSchema = z.object({
         code: z.ZodIssueCode.custom,
         path: ['ADMIN_API_KEY'],
         message: 'In production, ADMIN_API_KEY must be at least 32 characters and cannot contain "change-me"',
+      });
+    }
+    if (data.VIEWER_API_KEY && (data.VIEWER_API_KEY.length < 32 || data.VIEWER_API_KEY.toLowerCase().includes('change-me'))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['VIEWER_API_KEY'],
+        message: 'In production, VIEWER_API_KEY must be at least 32 characters and cannot contain "change-me"',
       });
     }
     if (data.ACTION_TOKEN_SECRET.length < 32 || data.ACTION_TOKEN_SECRET.toLowerCase().includes('change-me')) {

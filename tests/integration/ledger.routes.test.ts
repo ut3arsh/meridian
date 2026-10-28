@@ -5,6 +5,7 @@ import { prisma } from '../../src/db/prisma.js';
 import { truncateTables } from '../setup/db-helper.js';
 import { appendEntry } from '../../src/services/ledger.service.js';
 import { GENESIS_HASH } from '../../src/lib/crypto-ledger.js';
+import { env } from '../../src/config/env.js';
 
 describe('ledger routes integration tests', () => {
   const app = createApp();
@@ -105,7 +106,9 @@ describe('ledger routes integration tests', () => {
       }
 
       // Page 1: limit 2
-      const resPage1 = await request(app).get('/api/ledger/entries?limit=2');
+      const resPage1 = await request(app)
+        .get('/api/ledger/entries?limit=2')
+        .set('Authorization', `Bearer ${env.ADMIN_API_KEY}`);
       expect(resPage1.status).toBe(200);
       expect(resPage1.body.entries).toHaveLength(2);
       expect(resPage1.body.entries[0].sequenceNum).toBe(1);
@@ -113,9 +116,11 @@ describe('ledger routes integration tests', () => {
       expect(resPage1.body.nextAfterSequence).toBe(2);
 
       // Page 2: afterSequence 2, limit 2
-      const resPage2 = await request(app).get(
-        `/api/ledger/entries?afterSequence=${resPage1.body.nextAfterSequence}&limit=2`
-      );
+      const resPage2 = await request(app)
+        .get(
+          `/api/ledger/entries?afterSequence=${resPage1.body.nextAfterSequence}&limit=2`
+        )
+        .set('Authorization', `Bearer ${env.ADMIN_API_KEY}`);
       expect(resPage2.status).toBe(200);
       expect(resPage2.body.entries).toHaveLength(2);
       expect(resPage2.body.entries[0].sequenceNum).toBe(3);
@@ -123,9 +128,11 @@ describe('ledger routes integration tests', () => {
       expect(resPage2.body.nextAfterSequence).toBe(4);
 
       // Page 3: afterSequence 4, limit 2
-      const resPage3 = await request(app).get(
-        `/api/ledger/entries?afterSequence=${resPage2.body.nextAfterSequence}&limit=2`
-      );
+      const resPage3 = await request(app)
+        .get(
+          `/api/ledger/entries?afterSequence=${resPage2.body.nextAfterSequence}&limit=2`
+        )
+        .set('Authorization', `Bearer ${env.ADMIN_API_KEY}`);
       expect(resPage3.status).toBe(200);
       expect(resPage3.body.entries).toHaveLength(1);
       expect(resPage3.body.entries[0].sequenceNum).toBe(5);
@@ -133,11 +140,14 @@ describe('ledger routes integration tests', () => {
     });
 
     it('returns 400 BAD_REQUEST on invalid query parameters', async () => {
-      const res = await request(app).get('/api/ledger/entries?afterSequence=-1');
+      const res = await request(app)
+        .get('/api/ledger/entries?afterSequence=-1')
+        .set('Authorization', `Bearer ${env.ADMIN_API_KEY}`);
       expect(res.status).toBe(400);
       expect(res.body.error).toEqual({
         code: 'BAD_REQUEST',
-        message: expect.stringContaining('non-negative'),
+        message: expect.stringContaining('Validation failed'),
+        details: expect.any(Array),
       });
     });
   });
@@ -152,7 +162,9 @@ describe('ledger routes integration tests', () => {
         payload: { check: 'serialization' },
       });
 
-      const res = await request(app).get('/api/ledger/entries');
+      const res = await request(app)
+        .get('/api/ledger/entries')
+        .set('Authorization', `Bearer ${env.ADMIN_API_KEY}`);
       expect(res.status).toBe(200);
       expect(typeof res.body.entries[0].sequenceNum).toBe('number');
       expect(Number.isSafeInteger(res.body.entries[0].sequenceNum)).toBe(true);

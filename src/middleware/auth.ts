@@ -5,6 +5,8 @@ import { prisma } from '../db/prisma.js';
 import { env } from '../config/env.js';
 import { UnauthorizedError, ForbiddenError } from '../lib/errors.js';
 
+export type UserRole = 'admin' | 'viewer';
+
 export interface AuthenticatedAgent {
   agentId: string;
   autonomyLevel: AutonomyLevel;
@@ -16,6 +18,7 @@ declare global {
     interface Request {
       agent?: AuthenticatedAgent;
       adminAuthenticated?: boolean;
+      userRole?: UserRole;
     }
   }
 }
@@ -58,7 +61,7 @@ export async function agentAuthMiddleware(
   }
 }
 
-export function adminAuthMiddleware(
+export function userAuthMiddleware(
   req: Request,
   _res: Response,
   next: NextFunction
@@ -75,15 +78,43 @@ export function adminAuthMiddleware(
     }
 
     const providedDigest = crypto.createHash('sha256').update(token, 'utf8').digest();
-    const expectedDigest = crypto.createHash('sha256').update(env.ADMIN_API_KEY, 'utf8').digest();
+    const adminDigest = crypto.createHash('sha256').update(env.ADMIN_API_KEY, 'utf8').digest();
 
-    if (!crypto.timingSafeEqual(providedDigest, expectedDigest)) {
-      throw new UnauthorizedError('UNAUTHORIZED', 'Invalid admin API key');
+    if (crypto.timingSafeEqual(providedDigest, adminDigest)) {
+      req.userRole = 'admin';
+      req.adminAuthenticated = true;
+      return next();
     }
 
-    req.adminAuthenticated = true;
-    next();
+    if (env.VIEWER_API_KEY) {
+      const viewerDigest = crypto.createHash('sha256').update(env.VIEWER_API_KEY, 'utf8').digest();
+      if (crypto.timingSafeEqual(providedDigest, viewerDigest)) {
+        req.userRole = 'viewer';
+        req.adminAuthenticated = false;
+        return next();
+      }
+    }
+
+    throw new UnauthorizedError('UNAUTHORIZED', 'Invalid API key');
   } catch (err) {
     next(err);
   }
 }
+
+export const viewerOrAdminAuthMiddleware = userAuthMiddleware;
+
+export function adminAuthMiddleware(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  userAuthMiddleware(req, res, (err) => {
+    if (err) return next(err);
+    if (req.userRole !== 'admin') {
+      return next(new ForbiddenError('READ_ONLY_ROLE', 'Read-only viewer role cannot perform mutations'));
+    }
+    next();
+  });
+}
+
+export const requireAdminMiddleware = adminAuthMiddleware;

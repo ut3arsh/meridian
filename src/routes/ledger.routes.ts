@@ -1,9 +1,18 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { GENESIS_HASH, LedgerInputError } from '../lib/crypto-ledger.js';
-import { getHead, listEntries, verifyChain } from '../services/ledger.service.js';
+import { z } from 'zod';
+import { GENESIS_HASH } from '../lib/crypto-ledger.js';
+import {
+  getHead,
+  listEntries,
+  verifyChain,
+  getEntryBySequence,
+} from '../services/ledger.service.js';
+import { userAuthMiddleware } from '../middleware/auth.js';
+import { BadRequestError } from '../lib/errors.js';
 
 export const ledgerRouter = Router();
 
+// Public: GET /api/ledger/verify
 ledgerRouter.get('/verify', async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await verifyChain();
@@ -17,6 +26,7 @@ ledgerRouter.get('/verify', async (_req: Request, res: Response, next: NextFunct
   }
 });
 
+// Public: GET /api/ledger/head
 ledgerRouter.get('/head', async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const head = await getHead();
@@ -26,29 +36,38 @@ ledgerRouter.get('/head', async (_req: Request, res: Response, next: NextFunctio
   }
 });
 
-ledgerRouter.get('/entries', async (req: Request, res: Response, next: NextFunction) => {
+const listEntriesQuerySchema = z.object({
+  afterSequence: z.coerce.number().int().min(0).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  caseId: z.string().optional(),
+  actionType: z.string().optional(),
+});
+
+// Viewer + Admin: GET /api/ledger/entries?afterSequence=&limit=&caseId=&actionType=
+ledgerRouter.get('/entries', userAuthMiddleware, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    let afterSequence: number | undefined = undefined;
-    let limit: number | undefined = undefined;
-
-    if (req.query.afterSequence !== undefined) {
-      const parsed = Number(req.query.afterSequence);
-      if (!Number.isSafeInteger(parsed) || parsed < 0) {
-        throw new LedgerInputError('afterSequence must be a non-negative safe integer');
-      }
-      afterSequence = parsed;
-    }
-
-    if (req.query.limit !== undefined) {
-      const parsed = Number(req.query.limit);
-      if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-        throw new LedgerInputError('limit must be a positive integer');
-      }
-      limit = parsed;
-    }
-
-    const result = await listEntries({ afterSequence, limit });
+    const query = listEntriesQuerySchema.parse(req.query);
+    const result = await listEntries({
+      afterSequence: query.afterSequence,
+      limit: query.limit,
+      caseId: query.caseId,
+      actionType: query.actionType,
+    });
     res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Viewer + Admin: GET /api/ledger/entries/:sequenceNum
+ledgerRouter.get('/entries/:sequenceNum', userAuthMiddleware, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const seq = parseInt(req.params.sequenceNum as string, 10);
+    if (!Number.isSafeInteger(seq) || seq < 0) {
+      throw new BadRequestError('BAD_REQUEST', 'sequenceNum must be a non-negative integer');
+    }
+    const entry = await getEntryBySequence(seq);
+    res.status(200).json(entry);
   } catch (err) {
     next(err);
   }

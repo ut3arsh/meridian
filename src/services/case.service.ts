@@ -85,6 +85,11 @@ export interface CaseDto {
 }
 
 export function formatCaseDto(c: ClearinghouseCase): CaseDto {
+  const parsedDecision =
+    c.policyDecision && typeof c.policyDecision === 'object'
+      ? (c.policyDecision as Record<string, unknown>)
+      : null;
+
   return {
     id: c.id,
     agentId: c.agentId,
@@ -96,7 +101,13 @@ export function formatCaseDto(c: ClearinghouseCase): CaseDto {
     idempotencyKey: c.idempotencyKey,
     requestHash: c.requestHash,
     lineItems: c.lineItems,
-    policyDecision: c.policyDecision,
+    policyDecision: parsedDecision
+      ? {
+          ...parsedDecision,
+          outcome: (parsedDecision.outcome as string) ?? null,
+          reasons: Array.isArray(parsedDecision.reasons) ? (parsedDecision.reasons as string[]) : [],
+        }
+      : null,
     policyVersion: c.policyVersion,
     decidedAt: c.decidedAt ? c.decidedAt.toISOString() : null,
     reviewedBy: c.reviewedBy,
@@ -646,16 +657,33 @@ export async function getCaseById(
 
 export async function listCases(query: {
   status?: CaseStatus;
+  agentId?: string;
+  recipientEmail?: string;
+  from?: string | Date;
+  to?: string | Date;
   afterCreatedAt?: string;
   limit?: number;
 }): Promise<{ cases: CaseDto[]; nextCursor: string | null }> {
   const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
 
+  const createdAtFilter: Prisma.DateTimeFilter = {};
+  if (query.from) {
+    createdAtFilter.gte = new Date(query.from);
+  }
+  if (query.to) {
+    createdAtFilter.lte = new Date(query.to);
+  }
+  if (query.afterCreatedAt) {
+    createdAtFilter.lt = new Date(query.afterCreatedAt);
+  }
+
   const whereClause: Prisma.ClearinghouseCaseWhereInput = {
     ...(query.status ? { status: query.status } : {}),
-    ...(query.afterCreatedAt
-      ? { createdAt: { lt: new Date(query.afterCreatedAt) } }
+    ...(query.agentId ? { agentId: query.agentId } : {}),
+    ...(query.recipientEmail
+      ? { recipientEmail: { equals: query.recipientEmail.toLowerCase().trim(), mode: 'insensitive' } }
       : {}),
+    ...(Object.keys(createdAtFilter).length > 0 ? { createdAt: createdAtFilter } : {}),
   };
 
   const rows = await prisma.clearinghouseCase.findMany({
@@ -675,3 +703,45 @@ export async function listCases(query: {
     nextCursor,
   };
 }
+
+export async function getCaseLedgerEntries(caseId: string): Promise<Array<{
+  sequenceNum: number;
+  actionType: string;
+  caseId: string | null;
+  status: string | null;
+  amount: string | null;
+  currency: string | null;
+  previousHash: string;
+  currentHash: string;
+  recordedAt: string;
+  payload: unknown;
+  payloadCanonical: string;
+}>> {
+  const caseExists = await prisma.clearinghouseCase.findUnique({
+    where: { id: caseId },
+    select: { id: true },
+  });
+  if (!caseExists) {
+    throw new NotFoundError('CASE_NOT_FOUND', `Case '${caseId}' not found`);
+  }
+
+  const entries = await prisma.auditLedgerEntry.findMany({
+    where: { caseId },
+    orderBy: { sequenceNum: 'asc' },
+  });
+
+  return entries.map((entry) => ({
+    sequenceNum: Number(entry.sequenceNum),
+    actionType: entry.actionType,
+    caseId: entry.caseId,
+    status: entry.status,
+    amount: entry.amount !== null ? entry.amount.toFixed(2) : null,
+    currency: entry.currency,
+    previousHash: entry.previousHash,
+    currentHash: entry.currentHash,
+    recordedAt: entry.recordedAt.toISOString(),
+    payload: entry.payloadJson,
+    payloadCanonical: entry.payloadCanonical,
+  }));
+}
+

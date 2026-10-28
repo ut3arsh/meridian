@@ -180,8 +180,10 @@ export async function getHead(
   };
 }
 
+import { NotFoundError } from '../lib/errors.js';
+
 export async function listEntries(
-  params: { afterSequence?: number; limit?: number } = {},
+  params: { afterSequence?: number; limit?: number; caseId?: string; actionType?: string } = {},
   client: PrismaClient | Prisma.TransactionClient = prisma
 ): Promise<ListEntriesResult> {
   const rawLimit = params.limit ?? 50;
@@ -193,6 +195,12 @@ export async function listEntries(
       throw new LedgerInputError('afterSequence must be a non-negative safe integer');
     }
     whereClause.sequenceNum = { gt: BigInt(params.afterSequence) };
+  }
+  if (params.caseId !== undefined && params.caseId.trim().length > 0) {
+    whereClause.caseId = params.caseId.trim();
+  }
+  if (params.actionType !== undefined && params.actionType.trim().length > 0) {
+    whereClause.actionType = params.actionType.trim();
   }
 
   const entries = await client.auditLedgerEntry.findMany({
@@ -223,5 +231,34 @@ export async function listEntries(
   return {
     entries: dtos,
     nextAfterSequence,
+  };
+}
+
+export async function getEntryBySequence(
+  sequenceNum: number,
+  client: PrismaClient | Prisma.TransactionClient = prisma
+): Promise<LedgerEntryDto> {
+  const entry = await client.auditLedgerEntry.findUnique({
+    where: { sequenceNum: BigInt(sequenceNum) },
+  });
+
+  if (!entry) {
+    throw new NotFoundError('ENTRY_NOT_FOUND', `Ledger entry ${sequenceNum} not found`);
+  }
+
+  return {
+    sequenceNum: Number(entry.sequenceNum),
+    entryUuid: entry.entryUuid,
+    caseId: entry.caseId,
+    actionType: entry.actionType,
+    amount: entry.amount !== null ? entry.amount.toFixed(2) : null,
+    currency: entry.currency,
+    status: entry.status,
+    payloadCanonical: entry.payloadCanonical,
+    payloadJson: entry.payloadJson,
+    payloadHash: entry.payloadHash,
+    previousHash: entry.previousHash,
+    currentHash: entry.currentHash,
+    recordedAt: entry.recordedAt.toISOString(),
   };
 }

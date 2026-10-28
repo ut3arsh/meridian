@@ -4,6 +4,7 @@ import { CaseStatus } from '@prisma/client';
 import {
   agentAuthMiddleware,
   adminAuthMiddleware,
+  userAuthMiddleware,
 } from '../middleware/auth.js';
 import {
   createCase,
@@ -11,6 +12,7 @@ import {
   rejectCase,
   getCaseById,
   listCases,
+  getCaseLedgerEntries,
 } from '../services/case.service.js';
 import { dispatchCase } from '../services/dispatch.service.js';
 import { BadRequestError, UnauthorizedError } from '../lib/errors.js';
@@ -74,7 +76,7 @@ const rejectCaseBodySchema = z
   })
   .strict();
 
-// Dual auth for reading a single case
+// Dual auth for reading a single case (viewer/admin or owning agent)
 async function caseReadAuthMiddleware(
   req: Request,
   res: Response,
@@ -82,7 +84,7 @@ async function caseReadAuthMiddleware(
 ): Promise<void> {
   const authHeader = req.header('Authorization');
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    adminAuthMiddleware(req, res, next);
+    userAuthMiddleware(req, res, next);
     return;
   }
 
@@ -147,25 +149,42 @@ caseRouter.post(
   }
 );
 
-// 2. Admin: GET /api/cases?status=&afterCreatedAt=&limit=
+const listCasesQuerySchema = z.object({
+  status: z.nativeEnum(CaseStatus).optional(),
+  agentId: z.string().optional(),
+  recipientEmail: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  afterCreatedAt: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+
+// 2. Viewer + Admin: GET /api/cases?status=&agentId=&recipientEmail=&from=&to=&afterCreatedAt=&limit=
 caseRouter.get(
   '/',
-  adminAuthMiddleware,
+  userAuthMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const status = req.query.status as CaseStatus | undefined;
-      const afterCreatedAt = req.query.afterCreatedAt as string | undefined;
-      const limit = req.query.limit
-        ? parseInt(req.query.limit as string, 10)
-        : undefined;
-
-      const result = await listCases({
-        status,
-        afterCreatedAt,
-        limit,
-      });
-
+      const query = listCasesQuerySchema.parse(req.query);
+      const result = await listCases(query);
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// 3. GET /api/cases/:id/ledger (dual auth: agent reads own case ledger, viewer/admin reads any)
+caseRouter.get(
+  '/:id/ledger',
+  caseReadAuthMiddleware,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = req.params.id as string;
+      const agentId = req.agent ? req.agent.agentId : undefined;
+      await getCaseById(id, agentId);
+      const entries = await getCaseLedgerEntries(id);
+      res.json({ entries });
     } catch (err) {
       next(err);
     }
