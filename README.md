@@ -264,8 +264,67 @@ Sign in using your environment keys:
 - **Counterparties & Agents**: Directory with in-grid status and limit editing for admins.
 - **Agent Lab**: Side-by-side comparison of autonomous agent proposals against Meridian policy decisions, with replay execution and cooldown rate-limit indicators.
 - **Policy**: Frozen policy rules, thresholds ($1,000 soft floor, $5,000 hard ceiling), and SHA-256 policy digest.
-- **Trust Report**: Telemetry preview for Task 5B AG Studio analytics.
+- **Trust Report**: Full operational and compliance analytics powered by **AG Studio v3.0**, with custom widgets and an embedded Trust Auditor AI agent.
 
+---
 
+## Meridian Trust Report & AG Studio Analytics (Task 5B)
 
+The **Meridian Trust Report** embeds **AG Studio v3.0** (`ag-studio: 3.0.0`, `ag-studio-react: 3.0.0`, `ag-grid-enterprise: 36.2.0`, `ag-charts-enterprise: 14.2.0`) to provide real-time, interactive clearinghouse analytics.
 
+### Multi-Page Dashboard
+- **1. Overview**: Operational metrics, settled volume ($), settlement status donut charts, agent autonomy distribution column charts, and cursor-paged summary case grids.
+- **2. Policy in Action**: In-depth rule enforcement telemetry featuring the **Policy Veto Funnel** and **Rule Failure Heatmap** alongside the detailed rule evaluation results grid.
+- **3. Receivables**: Financial exposure and aging analysis featuring the **Who Owes What** widget with color-coded aging buckets (`0-7d Current`, `8-30d Aging`, `31d+ Critical`), active dispute flags (`DISPUTE`), and synthetic invoice tags (`[SYNTHETIC]`).
+
+### Custom Widgets
+1. **`veto-funnel`**: 3-stage visual pipeline tracking cases from submission through hard invariant checks to final disposition (Cleared, Escalated, Vetoed) with conversion ratios.
+2. **`who-owes-what`**: Grouped counterparty receivables showing outstanding balance, invoice counts, oldest age, and dispute/synthetic indicators. Rendered safely as pure text.
+3. **`rule-heatmap`**: 2D rule failure frequency matrix across rolling calendar days.
+
+### Trust Auditor Agent & AI Assistant
+- Integrated into AG Studio's AI Assistant panel via `AgLlmAdapter`.
+- Powered by an OpenAI-compatible backend AI proxy (`POST /api/ai/v1/chat/completions`) connecting upstream to Groq (`openai/gpt-oss-120b`).
+- Equipped with 4 read-only audit tools:
+  - `explain_case`: Full case and rule evaluation traces. Untrusted text is strictly quarantined in `{ untrusted_text: "..." }`.
+  - `verify_ledger`: Cryptographic SHA-256 hash-chain verification of ledger entries.
+  - `list_open_receivables`: Outstanding receivables grouped by counterparty.
+  - `draft_nudge`: Safe collection reminder drafting (tagged `"status": "draft, never sent"` with zero dispatch capability).
+- Enforces client-side read-only guarantees via `readOnlyApiClient` (non-GET HTTP methods throw `ReadOnlyViolationError`).
+
+---
+
+## Security Model
+
+Meridian implements defense-in-depth across four architectural pillars:
+
+### 1. Untrusted Agent Boundary Isolation
+- Autonomous agents have **zero access** to payment credentials, tokens, or live rails.
+- Model proposals are treated as untrusted user submissions.
+- Prompt injections and social engineering attempts in invoices or work logs cannot alter execution; all policy checks execute in deterministic TypeScript code outside the model context.
+- Transport aliasing (`+<shortRunId>`) in test scenarios ensures clean, repeatable runs without velocity collisions.
+
+### 2. Deterministic Server-Authoritative Policy Engine
+- Policy parameters are frozen at startup with an immutable SHA-256 digest.
+- Invariants (hard caps, line item math, blocked counterparties, active disputes) are strictly evaluated before any case clearance.
+- Escalated case approvals re-evaluate hard invariants against live database state, ensuring human reviewers cannot accidentally bypass safety limits.
+- Every state transition is recorded in an immutable, append-only, SHA-256 hash-chained ledger backed by database triggers.
+
+### 3. Read-Only Trust Auditor & Untrusted Text Quarantine
+- The Trust Auditor agent operates with structural read-only guarantees: `ReadOnlyApiClient` throws immediately on non-GET calls.
+- The agent has zero mutation tools; collection drafts are isolated drafts that cannot trigger transmissions.
+- External case text is quarantined in `{ untrusted_text: "..." }` wrappers to prevent prompt injection from affecting auditor logic.
+
+### 4. Role Keys, CSP, & Production Hygiene
+- Constant-time API key verification (`crypto.timingSafeEqual`) prevents timing side-channel attacks.
+- Keys are kept in browser `sessionStorage` only (never written to `localStorage`).
+- Strict Content Security Policy (CSP) prohibits inline scripts (`'unsafe-inline'` disallowed for scripts).
+- Startup secret guard refuses to boot in production if default/placeholder keys are detected.
+
+---
+
+For technical specifications and test evidence, see:
+- [CONSOLE_SPEC.md](docs/CONSOLE_SPEC.md) — Console architecture, state persistence, CSP, and AG Studio integration.
+- [LEDGER_SPEC.md](docs/LEDGER_SPEC.md) — Cryptographic hash-chained audit ledger.
+- [POLICY_SPEC.md](docs/POLICY_SPEC.md) — Deterministic policy rules and concurrency controls.
+- [AGENT_SPEC.md](docs/AGENT_SPEC.md) — Untrusted billing agent, prompt injection scenarios, and record/replay mode.

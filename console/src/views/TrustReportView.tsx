@@ -46,8 +46,24 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
   const [lastRefreshedAt, setLastRefreshedAt] = useState<string>('');
   const [aiAssistantEnabled, setAiAssistantEnabled] = useState<boolean | null>(null);
   const [aiModelLabel, setAiModelLabel] = useState<string>('Groq LLM');
+  const [activePageId, setActivePageId] = useState<string>('overview');
 
   const storageKey = `meridian_studio_state_${userRole}`;
+
+  const handleSelectPage = useCallback((pageId: string) => {
+    setActivePageId(pageId);
+    if (studioRef.current?.api) {
+      try {
+        const cur = studioRef.current.api.getState();
+        studioRef.current.api.setState({
+          ...cur,
+          selectedPageId: pageId,
+        });
+      } catch (err) {
+        console.warn('[TrustReport] Failed to set page via API:', err);
+      }
+    }
+  }, []);
 
   // 1. Initial State resolution from LocalStorage with fallback to 3-page default
   const initialState = useMemo<AgReportState<MeridianRegistry>>(() => {
@@ -207,6 +223,29 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
               <span className="font-semibold text-gray-200 uppercase">{userRole}</span>
             </p>
           </div>
+        </div>
+
+        {/* Page Switcher Tabs */}
+        <div className="flex items-center gap-1 bg-gray-950/70 p-1 rounded-lg border border-gray-800">
+          {[
+            { id: 'overview', label: '1. Overview' },
+            { id: 'policy', label: '2. Policy in Action' },
+            { id: 'receivables', label: '3. Receivables' },
+          ].map((page) => (
+            <button
+              key={page.id}
+              type="button"
+              data-testid={`page-tab-${page.id}`}
+              onClick={() => handleSelectPage(page.id)}
+              className={`text-xs px-3 py-1 rounded font-medium transition-colors ${
+                activePageId === page.id
+                  ? 'bg-blue-600 text-white font-semibold shadow'
+                  : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800/60'
+              }`}
+            >
+              {page.label}
+            </button>
+          ))}
         </div>
 
         {/* Status Indicators & Action Buttons */}

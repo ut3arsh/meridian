@@ -158,4 +158,9 @@ export const DEFAULT_INITIAL_STATE: AgReportState<MeridianRegistry> = {
       },
     },
   ],
+  panels: {
+    filters: { collapsed: true },
+    widgets: { collapsed: true },
+    data: { collapsed: true },
+  },
 };
