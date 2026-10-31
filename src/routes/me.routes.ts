@@ -17,6 +17,8 @@ meRouter.get('/config/public', userAuthMiddleware, (_req: Request, res: Response
     res.status(200).json({
       liveModeEnabled: env.AGENT_LIVE_MODE_ENABLED,
       viewerCanRunReplay: env.VIEWER_CAN_RUN_REPLAY,
+      aiAssistantEnabled: env.AI_ASSISTANT_ENABLED,
+      aiModelLabel: env.LLM_MODEL,
       policySummary: {
         policyVersion: snap.policyVersion,
         perInvoiceCap: snap.perInvoiceCap,

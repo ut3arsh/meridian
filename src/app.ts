@@ -12,6 +12,7 @@ import { webhookRouter } from './routes/webhook.routes.js';
 import { agentRunRouter } from './routes/agent-run.routes.js';
 import { meRouter } from './routes/me.routes.js';
 import { trustRouter } from './routes/trust.routes.js';
+import { aiProxyRouter } from './routes/ai-proxy.routes.js';
 import { errorHandler } from './middleware/error-handler.js';
 
 export function createApp(): Express {
@@ -33,6 +34,7 @@ export function createApp(): Express {
   app.use('/api/agents', agentRouter);
   app.use('/api/policy', policyRouter);
   app.use('/api/trust', trustRouter);
+  app.use('/api/ai/v1', aiProxyRouter);
 
   // Console static serving and SPA fallback
   if (env.CONSOLE_ENABLED) {

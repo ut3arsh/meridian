@@ -93,6 +93,21 @@ const envSchema = z.object({
   LLM_MAX_LIVE_RUNS_PER_HOUR: z.coerce.number().int().positive().default(20),
   AGENT_API_KEY: z.string().optional().default(''),
   AGENT_API_BASE_URL: z.string().default('http://127.0.0.1:3000'),
+
+  // Task 5B: AI Assistant and AI Proxy configuration
+  AI_ASSISTANT_ENABLED: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .default(false)
+    .transform((val) => val === true || val === 'true'),
+  VIEWER_CAN_USE_AI: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .default(false)
+    .transform((val) => val === true || val === 'true'),
+  AI_MAX_TOKENS: z.coerce.number().int().positive().default(1200),
+  AI_PROXY_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(10),
+  AI_PROXY_DAILY_CAP: z.coerce.number().int().positive().default(300),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production') {
     const envExampleMap = parseEnvExampleValues();
