@@ -97,12 +97,9 @@ export const RoleResponseSchema = z.object({
 export const PublicConfigSchema = z.object({
   liveModeEnabled: z.boolean(),
   viewerCanRunReplay: z.boolean(),
-  policySummary: z.object({
-    softFloor: z.number(),
-    hardCeiling: z.number(),
-    hardRules: z.array(z.string()),
-    softRules: z.array(z.string()),
-  }),
+  aiAssistantEnabled: z.boolean().optional(),
+  aiModelLabel: z.string().optional(),
+  policySummary: z.record(z.unknown()),
 });
 
 export const LedgerVerifyResultSchema = z.object({

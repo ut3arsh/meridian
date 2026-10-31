@@ -70,7 +70,7 @@ export const App: React.FC = () => {
       {activeView === 'counterparties' && <CounterpartiesAndAgentsView role={role} />}
       {activeView === 'agents' && <AgentLabView role={role} />}
       {activeView === 'policy' && <PolicyView />}
-      {activeView === 'trust' && <TrustReportView />}
+      {activeView === 'trust' && <TrustReportView userRole={role} />}
     </Shell>
   );
 };
