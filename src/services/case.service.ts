@@ -184,7 +184,7 @@ export async function createCase(
   }
 
   const now = new Date();
-  const config = defaultPolicyConfig;
+  const config = buildPolicyConfig();
 
   // 2. Transaction with strict lock ordering:
   // (i) agent lock, (ii) counterparty lock, (iii) ledger lock
@@ -387,7 +387,7 @@ export async function approveCase(
   input: { approverName: string; note?: string }
 ): Promise<CaseDto> {
   const now = new Date();
-  const config = defaultPolicyConfig;
+  const config = buildPolicyConfig();
 
   const approved = await prisma.$transaction(
     async (tx) => {

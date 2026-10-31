@@ -80,7 +80,7 @@ describe('LLM Client Unit Tests (Free-tier hygiene, Replay & Record)', () => {
     for (let i = 0; i < 4; i++) {
       mockPrimary
         .intercept({ path: '/v1beta/openai/chat/completions', method: 'POST' })
-        .reply(503, { error: { message: 'Gemini unavailable' } });
+        .reply(503, { error: { message: 'Primary provider unavailable' } });
     }
 
     const mockFallback = mockAgent.get(fallbackBaseUrl);
@@ -108,7 +108,7 @@ describe('LLM Client Unit Tests (Free-tier hygiene, Replay & Record)', () => {
       mode: 'live',
       baseUrl: `${primaryBaseUrl}/v1beta/openai`,
       apiKey: testApiKey,
-      model: 'gemini-primary',
+      model: 'primary-model',
       fallbackBaseUrl: `${fallbackBaseUrl}/openai/v1`,
       fallbackApiKey: testFallbackApiKey,
       fallbackModel: 'groq-fallback',

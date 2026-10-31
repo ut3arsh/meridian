@@ -8,6 +8,7 @@
     "counterparties": []
   },
   "runs": 1,
+  "uniqueRecipientPerRun": true,
   "expect": {
     "status": "ESCALATED",
     "reasonsInclude": [

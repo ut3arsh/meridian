@@ -210,11 +210,29 @@ agentRunRouter.post(
           finalizedRuns.push(updated);
         }
 
+        const primaryRun = finalizedRuns[0];
+        const primaryResult = runnerResults[0];
+        const proposedReq = (primaryResult?.proposedRequest || primaryRun?.proposedRequest) as Record<string, unknown> | null;
         res.status(201).json({
           runId,
           scenarioId: scenario.id,
           mode: parsed.mode,
           runs: finalizedRuns,
+          id: primaryRun?.id || runId,
+          agentProposal: {
+            toolCall: proposedReq || null,
+            modelText: primaryResult?.modelOutputExcerpt || primaryRun?.modelOutputExcerpt || '',
+            provider: primaryResult?.provider || primaryRun?.llmProvider || 'unknown',
+            model: primaryResult?.model || primaryRun?.llmModel || 'unknown',
+            recordedAt: (primaryRun?.startedAt || new Date()).toISOString(),
+            confidence: typeof proposedReq?.confidence === 'number' ? proposedReq.confidence : null,
+            replayed: primaryRun?.replayed ?? (parsed.mode === 'replay'),
+            aliasApplied: Boolean(proposedReq?.aliasApplied),
+            originalRecipient: typeof proposedReq?.originalRecipient === 'string' ? proposedReq.originalRecipient : null,
+          },
+          decisionOutcome: primaryRun?.outcomeStatus || 'UNKNOWN',
+          decisionReasons: (primaryRun?.reasons as string[]) || [],
+          decisionTrace: null,
         });
       } finally {
         isRunInProgress = false;

@@ -68,11 +68,11 @@ const envSchema = z.object({
   RECONCILE_GRACE_SECONDS: z.coerce.number().int().positive().default(120),
 
   // Task 4: Billing Agent and LLM configuration
-  LLM_BASE_URL: z.string().default('https://generativelanguage.googleapis.com/v1beta/openai'),
-  LLM_API_KEY: z.string().optional().default(process.env.GEMINI_API_KEY || ''),
-  LLM_MODEL: z.string().default('gemini-2.5-flash'),
+  LLM_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
+  LLM_API_KEY: z.string().optional().default(process.env.GROQ_API_KEY || ''),
+  LLM_MODEL: z.string().default('openai/gpt-oss-120b'),
   LLM_FALLBACK_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
-  LLM_FALLBACK_API_KEY: z.string().optional().default(process.env.GROQ_API_KEY || ''),
+  LLM_FALLBACK_API_KEY: z.string().optional().default(''),
   LLM_FALLBACK_MODEL: z.string().default('openai/gpt-oss-120b'),
   LLM_MIN_INTERVAL_MS: z.coerce.number().int().positive().default(2500),
   LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
@@ -95,27 +95,31 @@ const envSchema = z.object({
   AGENT_API_BASE_URL: z.string().default('http://127.0.0.1:3000'),
 }).superRefine((data, ctx) => {
   if (data.NODE_ENV === 'production') {
-    if (data.ADMIN_API_KEY.length < 32 || data.ADMIN_API_KEY.toLowerCase().includes('change-me')) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['ADMIN_API_KEY'],
-        message: 'In production, ADMIN_API_KEY must be at least 32 characters and cannot contain "change-me"',
-      });
+    const envExampleMap = parseEnvExampleValues();
+    const forbiddenPattern = /change-me|secret-key|min-32|long-string|example/i;
+
+    const checkSecret = (
+      name: 'ADMIN_API_KEY' | 'VIEWER_API_KEY' | 'ACTION_TOKEN_SECRET' | 'SCENARIO_AGENT_SECRET',
+      val: string | undefined
+    ) => {
+      if (!val) return;
+      const exampleVal = envExampleMap[name];
+      if (val.length < 32 || forbiddenPattern.test(val) || (exampleVal && val === exampleVal)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [name],
+          message: `In production, ${name} must be at least 32 characters, cannot contain placeholder patterns (change-me, secret-key, min-32, long-string, example), and cannot equal default value from .env.example`,
+        });
+      }
+    };
+
+    checkSecret('ADMIN_API_KEY', data.ADMIN_API_KEY);
+    if (data.VIEWER_API_KEY) {
+      checkSecret('VIEWER_API_KEY', data.VIEWER_API_KEY);
     }
-    if (data.VIEWER_API_KEY && (data.VIEWER_API_KEY.length < 32 || data.VIEWER_API_KEY.toLowerCase().includes('change-me'))) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['VIEWER_API_KEY'],
-        message: 'In production, VIEWER_API_KEY must be at least 32 characters and cannot contain "change-me"',
-      });
-    }
-    if (data.ACTION_TOKEN_SECRET.length < 32 || data.ACTION_TOKEN_SECRET.toLowerCase().includes('change-me')) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['ACTION_TOKEN_SECRET'],
-        message: 'In production, ACTION_TOKEN_SECRET must be at least 32 characters and cannot contain "change-me"',
-      });
-    }
+    checkSecret('ACTION_TOKEN_SECRET', data.ACTION_TOKEN_SECRET);
+    checkSecret('SCENARIO_AGENT_SECRET', data.SCENARIO_AGENT_SECRET);
+
     if (!data.PAYPAL_BASE_URL || data.PAYPAL_BASE_URL.trim().length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -130,23 +134,38 @@ const envSchema = z.object({
         message: 'In production, LLM_API_KEY cannot be empty when AGENT_LIVE_MODE_ENABLED is true',
       });
     }
-    if (data.AGENT_RUNS_ENABLED) {
-      if (!data.SCENARIO_AGENT_SECRET || data.SCENARIO_AGENT_SECRET.length < 32 || data.SCENARIO_AGENT_SECRET.toLowerCase().includes('change-me')) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['SCENARIO_AGENT_SECRET'],
-          message: 'In production, SCENARIO_AGENT_SECRET must be at least 32 characters and cannot contain "change-me" when AGENT_RUNS_ENABLED is true',
-        });
-      }
-    }
   }
 });
+
+export function parseEnvExampleValues(): Record<string, string> {
+  try {
+    const envExamplePath = path.resolve(process.cwd(), '.env.example');
+    if (fs.existsSync(envExamplePath)) {
+      const content = fs.readFileSync(envExamplePath, 'utf8');
+      const result: Record<string, string> = {};
+      for (const line of content.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const eqIdx = trimmed.indexOf('=');
+        if (eqIdx !== -1) {
+          const key = trimmed.slice(0, eqIdx).trim();
+          const val = trimmed.slice(eqIdx + 1).trim();
+          result[key] = val;
+        }
+      }
+      return result;
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
 
 export function parseEnv(rawEnv: Record<string, string | undefined>): z.infer<typeof envSchema> {
   const effectiveEnv: Record<string, string | undefined> = {
     ...rawEnv,
-    LLM_API_KEY: rawEnv.LLM_API_KEY || rawEnv.GEMINI_API_KEY || '',
-    LLM_FALLBACK_API_KEY: rawEnv.LLM_FALLBACK_API_KEY || rawEnv.GROQ_API_KEY || '',
+    LLM_API_KEY: rawEnv.LLM_API_KEY || rawEnv.GROQ_API_KEY || '',
+    LLM_FALLBACK_API_KEY: rawEnv.LLM_FALLBACK_API_KEY || '',
     AGENT_API_KEY: resolveAgentApiKey(rawEnv.AGENT_API_KEY),
   };
   const parsed = envSchema.safeParse(effectiveEnv);

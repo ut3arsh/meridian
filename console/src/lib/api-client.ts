@@ -229,6 +229,8 @@ export const AgentRunResultSchema = z.object({
     recordedAt: z.string(),
     confidence: z.number().nullable(),
     replayed: z.boolean(),
+    aliasApplied: z.boolean().optional(),
+    originalRecipient: z.string().nullable().optional(),
   }),
   decisionOutcome: z.string(),
   decisionReasons: z.array(z.string()),

@@ -15,7 +15,7 @@ export async function runPreflight(options?: PreflightOptions): Promise<void> {
   if (options?.requireLlmKey) {
     const llmKeySet = !!(
       (process.env.LLM_API_KEY && process.env.LLM_API_KEY.trim().length > 0) ||
-      (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0)
+      (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim().length > 0)
     );
     console.log(`LLM_API_KEY: ${llmKeySet ? 'set' : 'not set'}`);
     if (!llmKeySet) {

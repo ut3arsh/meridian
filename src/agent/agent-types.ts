@@ -28,6 +28,7 @@ export interface ScenarioDefinition {
     counterparties?: ScenarioSetupCounterparty[];
   };
   runs?: number;
+  uniqueRecipientPerRun?: boolean;
   expect: ScenarioExpectation;
 }
 

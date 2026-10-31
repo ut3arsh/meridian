@@ -6,16 +6,21 @@ async function checkAuth() {
   const viewerKey = process.env.VIEWER_API_KEY;
 
   console.log('--- Checking /console ---');
-  const resConsole = await fetch('http://localhost:3000/console');
-  console.log(`/console status: ${resConsole.status}`);
+  try {
+    const resConsole = await fetch('http://localhost:3000/console');
+    console.log(`/console status: ${resConsole.status}`);
+  } catch {
+    console.log('Server not reachable at http://localhost:3000');
+    return;
+  }
 
   console.log('\n--- Checking /api/me with ADMIN_API_KEY ---');
   if (adminKey) {
     const resAdmin = await fetch('http://localhost:3000/api/me', {
       headers: { Authorization: `Bearer ${adminKey}` },
     });
-    const body = await resAdmin.json();
-    console.log(`Status: ${resAdmin.status}, Body: ${JSON.stringify(body)}`);
+    const body = (await resAdmin.json().catch(() => ({}))) as { role?: string };
+    console.log(`Status: ${resAdmin.status}, Role: ${body.role ?? 'none'}`);
   } else {
     console.log('ADMIN_API_KEY not found in environment');
   }
@@ -25,8 +30,8 @@ async function checkAuth() {
     const resViewer = await fetch('http://localhost:3000/api/me', {
       headers: { Authorization: `Bearer ${viewerKey}` },
     });
-    const body = await resViewer.json();
-    console.log(`Status: ${resViewer.status}, Body: ${JSON.stringify(body)}`);
+    const body = (await resViewer.json().catch(() => ({}))) as { role?: string };
+    console.log(`Status: ${resViewer.status}, Role: ${body.role ?? 'none'}`);
   } else {
     console.log('VIEWER_API_KEY not found in environment');
   }

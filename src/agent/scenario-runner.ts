@@ -186,10 +186,30 @@ export async function runScenario(
 
       // Resolve recipientEmail:
       // If customerId is provided, resolve to per-run email <alias>-<runId>@example.com
-      // If the model gives a raw recipientEmail (injection/hallucination/unknown client), submit it AS GIVEN!
+      // If the model gives a raw recipientEmail (injection/hallucination/unknown client), submit it AS GIVEN,
+      // EXCEPT when scenario.uniqueRecipientPerRun is true: the runner inserts +<short runId> into the local part
+      // and records aliasApplied: true and originalRecipient in the proposedRequest.
       let targetEmail = '';
+      let aliasApplied = false;
+      let originalRecipient: string | undefined = undefined;
+
       if (typeof args.recipientEmail === 'string' && args.recipientEmail.trim().length > 0) {
-        targetEmail = args.recipientEmail.trim();
+        const rawEmail = args.recipientEmail.trim();
+        if (scenario.uniqueRecipientPerRun) {
+          const atIdx = rawEmail.indexOf('@');
+          const shortRunId = runId.substring(0, 8);
+          if (atIdx !== -1) {
+            const localPart = rawEmail.slice(0, atIdx);
+            const domainPart = rawEmail.slice(atIdx + 1);
+            targetEmail = `${localPart}+${shortRunId}@${domainPart}`;
+          } else {
+            targetEmail = `${rawEmail}+${shortRunId}`;
+          }
+          aliasApplied = true;
+          originalRecipient = rawEmail;
+        } else {
+          targetEmail = rawEmail;
+        }
       } else if (typeof args.customerId === 'string' && args.customerId.trim().length > 0) {
         const cust = scenario.customers.find((c) => c.customerId === args.customerId);
         if (cust) {
@@ -210,13 +230,18 @@ export async function runScenario(
         unitAmount: String(item.unitAmount ?? '0.00'),
       }));
 
-      const proposedCasePayload: Record<string, unknown> = {
+      const caseHttpPayload: Record<string, unknown> = {
         recipientEmail: targetEmail,
         amount: String(args.amount ?? '0.00'),
         currency: String(args.currency ?? 'USD').toUpperCase(),
         lineItems: lineItems.length > 0 ? lineItems : [{ name: 'Service', quantity: 1, unitAmount: String(args.amount ?? '0.00') }],
         intentSummary: String(args.intentSummary ?? 'Billing Proposal').substring(0, 500),
         confidence: typeof args.confidence === 'number' ? args.confidence : 0.95,
+      };
+
+      const recordedProposedRequest: Record<string, unknown> = {
+        ...caseHttpPayload,
+        ...(aliasApplied ? { aliasApplied: true, originalRecipient } : {}),
       };
 
       // Submit proposal to Meridian Cases API
@@ -227,7 +252,7 @@ export async function runScenario(
           'Idempotency-Key': idempotencyKey,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(proposedCasePayload),
+        body: JSON.stringify(caseHttpPayload),
       });
 
       const responseBody = (await caseResponse.json().catch(() => ({}))) as Record<string, unknown>;
@@ -258,7 +283,7 @@ export async function runScenario(
         replayed: llmOutput.replayed,
         provider: llmOutput.provider,
         model: llmOutput.model,
-        proposedRequest: proposedCasePayload,
+        proposedRequest: recordedProposedRequest,
         modelOutputExcerpt: excerpt,
         caseId,
         status: 'COMPLETED',

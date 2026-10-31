@@ -204,7 +204,7 @@ Replay mode guarantees determinism by validating the canonical SHA-256 prompt ha
 ### 3. Record Your Own (Live Free-Tier LLM)
 
 To execute live model inference and create new recordings:
-1. Configure `LLM_API_KEY` (e.g., Groq `openai/gpt-oss-120b`) and optionally `LLM_FALLBACK_API_KEY` (e.g., Google Gemini Flash) in `.env`.
+1. Configure `LLM_API_KEY` (Groq `openai/gpt-oss-120b`) in `.env`.
 2. Seed the demo scenario agents:
    ```bash
    npm run seed:demo

@@ -79,7 +79,7 @@ export class LlmClient {
     this.mode = options?.mode || (env.AGENT_LIVE_MODE_ENABLED ? 'live' : 'replay');
     this.recordingsDir = options?.recordingsDir || path.resolve(process.cwd(), 'fixtures/llm-recordings');
     this.baseUrl = options?.baseUrl || env.LLM_BASE_URL;
-    this.apiKey = options?.apiKey ?? (env.LLM_API_KEY || process.env.GEMINI_API_KEY || '');
+    this.apiKey = options?.apiKey ?? (env.LLM_API_KEY || process.env.GROQ_API_KEY || '');
     this.model = options?.model || env.LLM_MODEL;
     this.fallbackBaseUrl = options?.fallbackBaseUrl !== undefined
       ? options.fallbackBaseUrl

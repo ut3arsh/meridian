@@ -5,7 +5,8 @@
   "main": "dist/src/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc && npm --prefix console run build",
+    "build": "prisma generate && tsc && npm --prefix console run build",
+    "build:local": "tsc && npm --prefix console run build",
     "start": "node dist/src/server.js",
     "typecheck": "tsc --noEmit && npm --prefix console run typecheck",
     "test": "vitest run",

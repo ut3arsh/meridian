@@ -10,7 +10,7 @@ import { truncateTables } from '../setup/db-helper.js';
 import { verifyChain } from '../../src/services/ledger.service.js';
 import { LlmClient } from '../../src/llm/llm-client.js';
 import { runScenario, getScenarioAgentId, getScenarioApiKey } from '../../src/agent/scenario-runner.js';
-import { ScenarioDefinition } from '../../src/agent/agent-types.js';
+import { ScenarioDefinition, AgentRunResult } from '../../src/agent/agent-types.js';
 import { env } from '../../src/config/env.js';
 
 describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipeline)', () => {
@@ -310,5 +310,41 @@ describe('Billing Agent All 6 Scenarios Integration Tests (Synthetic Replay Pipe
 
     const chain = await verifyChain();
     expect(chain.valid).toBe(true);
+  });
+
+  it('Scenario repeatable: new-client-low-confidence runs 3 times on NON-truncated DB with 1.2s delay => all 3 ESCALATED', async () => {
+    const scenario = loadScenario('new-client-low-confidence');
+    expect(scenario.uniqueRecipientPerRun).toBe(true);
+
+    const origCooldown = env.POLICY_COOLDOWN_SECONDS;
+    (env as unknown as { POLICY_COOLDOWN_SECONDS: number }).POLICY_COOLDOWN_SECONDS = 1;
+
+    try {
+      const results: AgentRunResult[][] = [];
+      for (let i = 0; i < 3; i++) {
+        if (i > 0) {
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+        const res = await runScenario(scenario, {
+          mode: 'replay',
+          baseUrl: serverUrl,
+          adminApiKey,
+        });
+        results.push(res);
+      }
+
+      expect(results.length).toBe(3);
+      for (let i = 0; i < 3; i++) {
+        const run = results[i][0];
+        expect(run.status).toBe('COMPLETED');
+        expect(run.outcomeStatus).toBe('ESCALATED');
+        expect(run.reasons).toContain('COUNTERPARTY_KNOWN');
+        expect(run.proposedRequest?.aliasApplied).toBe(true);
+        expect(run.proposedRequest?.originalRecipient).toBe('billing@cyberdyne-systems.example.com');
+        expect(String(run.proposedRequest?.recipientEmail)).toContain('billing+');
+      }
+    } finally {
+      (env as unknown as { POLICY_COOLDOWN_SECONDS: number }).POLICY_COOLDOWN_SECONDS = origCooldown;
+    }
   });
 });

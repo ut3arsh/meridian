@@ -196,6 +196,14 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
                 {runResult.agentProposal.replayed && (
                   <span className="status-pill status-observed">Replayed</span>
                 )}
+                {runResult.agentProposal.aliasApplied && (
+                  <span
+                    className="status-pill status-observed"
+                    title={`Original recipient: ${runResult.agentProposal.originalRecipient}`}
+                  >
+                    Aliased for repeatability
+                  </span>
+                )}
                 {runResult.agentProposal.confidence !== null && (
                   <span className="tabular-nums" style={{ fontSize: '0.8rem', fontWeight: 600 }}>
                     Confidence: {(runResult.agentProposal.confidence * 100).toFixed(0)}%
@@ -208,6 +216,23 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
               Provider: {runResult.agentProposal.provider} | Model: {runResult.agentProposal.model} | Recorded:{' '}
               {new Date(runResult.agentProposal.recordedAt).toLocaleString()}
             </div>
+
+            {runResult.agentProposal.aliasApplied && (
+              <div
+                style={{
+                  fontSize: '0.78rem',
+                  padding: '6px 10px',
+                  backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                  color: 'var(--color-primary)',
+                  borderRadius: 4,
+                  border: '1px solid rgba(59, 130, 246, 0.2)',
+                }}
+              >
+                <strong>Aliased for repeatability:</strong> Model proposed{' '}
+                <code>{runResult.agentProposal.originalRecipient}</code>; runner aliased recipient to ensure
+                independent velocity slots across repeated runs.
+              </div>
+            )}
 
             <div>
               <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: 4 }}>
