@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { parseEnv } from '../../src/config/env.js';
 
@@ -142,8 +144,6 @@ describe('Environment Variable Validation (env.ts)', () => {
   });
 
   it('Production Secret Guard: refuses ADMIN_API_KEY, VIEWER_API_KEY, ACTION_TOKEN_SECRET, SCENARIO_AGENT_SECRET for placeholder patterns or .env.example equality', () => {
-    const fs = require('node:fs');
-    const path = require('node:path');
     const exampleContent = fs.readFileSync(path.resolve(process.cwd(), '.env.example'), 'utf8');
     const exampleMap: Record<string, string> = {};
     for (const line of exampleContent.split('\n')) {

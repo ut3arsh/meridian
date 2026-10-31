@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
+import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
 import { createApp } from '../../src/app.js';
 import { prisma } from '../../src/db/prisma.js';
 import { truncateTables } from '../setup/db-helper.js';
@@ -8,6 +9,8 @@ import { resetViewerReplayRateLimit } from '../../src/routes/agent-run.routes.js
 
 describe('Roles Matrix & Access Control Integration Tests', () => {
   const app = createApp();
+  let originalDispatcher: unknown;
+  let testMockAgent: MockAgent;
 
   const adminKey = env.ADMIN_API_KEY;
   const viewerKey = 'test-viewer-api-key-at-least-32-characters-long!';
@@ -16,8 +19,17 @@ describe('Roles Matrix & Access Control Integration Tests', () => {
   beforeEach(async () => {
     await truncateTables();
     resetViewerReplayRateLimit();
+    originalDispatcher = getGlobalDispatcher();
+    testMockAgent = new MockAgent();
+    testMockAgent.disableNetConnect();
+    testMockAgent.enableNetConnect(/(?:127\.0\.0\.1|localhost)/);
+    setGlobalDispatcher(testMockAgent);
     // Temporarily set VIEWER_API_KEY in env
     (env as { VIEWER_API_KEY?: string }).VIEWER_API_KEY = viewerKey;
+  });
+
+  afterEach(() => {
+    setGlobalDispatcher(originalDispatcher as Parameters<typeof setGlobalDispatcher>[0]);
   });
 
   describe('Authentication failure behaviors', () => {

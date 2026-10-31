@@ -14,6 +14,17 @@ describe('AI Proxy Integration Tests (POST /api/ai/v1/chat/completions)', () => 
 
   let mockAgent: MockAgent;
   let originalDispatcher: unknown;
+  const originalEnv = {
+    VIEWER_API_KEY: env.VIEWER_API_KEY,
+    AI_ASSISTANT_ENABLED: env.AI_ASSISTANT_ENABLED,
+    VIEWER_CAN_USE_AI: env.VIEWER_CAN_USE_AI,
+    LLM_BASE_URL: env.LLM_BASE_URL,
+    LLM_MODEL: env.LLM_MODEL,
+    LLM_API_KEY: env.LLM_API_KEY,
+    AI_MAX_TOKENS: env.AI_MAX_TOKENS,
+    AI_PROXY_REQUESTS_PER_MINUTE: env.AI_PROXY_REQUESTS_PER_MINUTE,
+    AI_PROXY_DAILY_CAP: env.AI_PROXY_DAILY_CAP,
+  };
 
   const upstreamOrigin = 'https://api.groq.com';
   const upstreamPath = '/openai/v1/chat/completions';
@@ -40,7 +51,9 @@ describe('AI Proxy Integration Tests (POST /api/ai/v1/chat/completions)', () => 
   afterEach(() => {
     setGlobalDispatcher(originalDispatcher as Parameters<typeof setGlobalDispatcher>[0]);
     vi.restoreAllMocks();
+    Object.assign(env, originalEnv);
   });
+
 
   describe('1. Authentication & Role Gating Matrix', () => {
     it('returns 401 UNAUTHORIZED when Authorization header is missing', async () => {

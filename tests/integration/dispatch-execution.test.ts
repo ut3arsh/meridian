@@ -26,6 +26,7 @@ describe('Dispatch Execution Integration Tests', () => {
   });
 
   afterEach(() => {
+    setDispatchEnabled(false);
     setGlobalDispatcher(originalDispatcher as Parameters<typeof setGlobalDispatcher>[0]);
   });
 
