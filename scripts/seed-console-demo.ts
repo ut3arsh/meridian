@@ -133,7 +133,7 @@ async function main() {
     });
   }
 
-  // 6 VETOED cases (blocked counterparty or hard ceiling breach > $5000)
+  // 6 VETOED cases (blocked counterparty or per-invoice cap breach > $100.00)
   for (let i = 1; i <= 6; i++) {
     const isBlocked = i <= 3;
     caseSpecs.push({

@@ -263,7 +263,7 @@ Sign in using your environment keys:
 - **Ledger Audit & Tamper Lab**: Complete audit ledger with hash verification. The **Tamper Lab** loads entries into browser memory, allowing operators to test client-side WebCrypto SHA-256 verification and tamper detection without mutating server data.
 - **Counterparties & Agents**: Directory with in-grid status and limit editing for admins.
 - **Agent Lab**: Side-by-side comparison of autonomous agent proposals against Meridian policy decisions, with replay execution and cooldown rate-limit indicators.
-- **Policy**: Frozen policy rules, thresholds ($1,000 soft floor, $5,000 hard ceiling), and SHA-256 policy digest.
+- **Policy**: Frozen policy rules, thresholds ($100.00 per-invoice cap, 7-day velocity, 60s cooldown, 0.70 confidence), and SHA-256 policy digest.
 - **Trust Report**: Full operational and compliance analytics powered by **AG Studio v3.0**, with custom widgets and an embedded Trust Auditor AI agent.
 
 ---

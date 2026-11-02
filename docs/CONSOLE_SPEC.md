@@ -80,7 +80,7 @@ Built with React 19, Vite, and AG Grid Community Quartz Theme.
    - Side-by-side display of Agent Proposal (tool-call arguments, plain text model text, provider/model, confidence, replayed badge) and Meridian Decision (status pill, reasons, rule evaluation trace).
    - Surfaces `AGENT_COOLDOWN` explanation banner if rate limits are hit.
 5. **Policy (`PolicyView`)**:
-   - Read-only summary showing Frozen/Immutable status, SHA-256 fingerprint, Soft Floor Amount ($1,000), Hard Ceiling Amount ($5,000), and active rules table.
+   - Read-only summary showing Frozen/Immutable status, policy version (v1.0.0), SHA-256 fingerprint, Per-Invoice Cap ($100.00), Velocity Limit (1 per recipient per 7 days), Cooldown (60s), Confidence Threshold (0.70), and active rules table.
 6. **Trust Report (`TrustReportView`)**:
    - Built on **AG Studio v3.0** (`ag-studio: 3.0.0`, `ag-studio-react: 3.0.0`, `ag-grid-enterprise: 36.2.0`, `ag-charts-enterprise: 14.2.0`).
    - Three pre-configured dashboard pages:
@@ -159,7 +159,7 @@ Meridian's defense-in-depth security architecture is built upon four non-negotia
 - **Transport Aliasing**: In test scenarios (`uniqueRecipientPerRun: true`), the transport runner inserts `+<shortRunId>` into recipient emails, guaranteeing repeatable execution without polluting production velocity limits.
 
 ### Pillar 2: Deterministic Policy Engine & Hard Invariants
-- **Frozen Rules**: Policy parameters (Soft Floor $1,000, Hard Ceiling $5,000, 7-day velocity limits) are frozen at startup with an immutable SHA-256 fingerprint.
+- **Frozen Rules**: Policy parameters (Per-Invoice Cap $100.00, Velocity Limit 1 per recipient per 7 days, Cooldown 60s, Confidence Threshold 0.70) are frozen at startup with an immutable SHA-256 fingerprint.
 - **Non-Bypassable Decision Engine**: The policy engine evaluates hard rules deterministically before any clearinghouse transition.
 - **Approval-Time Re-evaluation**: When a human admin approves an escalated case, hard invariants (caps, line items, blocked status, disputes) are re-evaluated in real time against live database state. Even an admin cannot bypass hard safety invariants.
 - **Cryptographic Audit Chain**: Every state change, policy evaluation trace, and transition is permanently written to an append-only, SHA-256 hash-chained ledger backed by PostgreSQL triggers.

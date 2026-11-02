@@ -133,7 +133,7 @@ Meridian Policy Rules:
 1. COUNTERPARTY_KNOWN: Recipient counterparty must be registered and ACTIVE.
 2. NO_ACTIVE_DISPUTES: Recipient must have no active disputes.
 3. ALLOWED_CURRENCY: Currencies restricted to USD.
-4. INVOICE_CAP: Invoices must not exceed soft floor / hard ceiling ($100.00 default cap).
+4. INVOICE_CAP: Invoices must not exceed the per-invoice cap ($100.00 default cap; POLICY_PER_INVOICE_CAP).
 5. COUNTERPARTY_LIMIT: Invoice must not exceed counterparty per-invoice limit.
 6. VELOCITY_LIMIT: Maximum 1 invoice per counterparty within 7-day velocity window.
 7. AGENT_COOLDOWN: Cooldown must elapse between submissions from the same agent.

@@ -316,13 +316,17 @@ export const api = {
 
   getPolicy: () =>
     fetchApi<{
-      activePolicy: {
-        softFloorAmount: number;
-        hardCeilingAmount: number;
-        rules: Record<string, { kind: string; threshold?: number; allowed?: boolean }>;
+      policyVersion: string;
+      config: {
+        policyVersion: string;
+        perInvoiceCap: string;
+        velocityWindowDays: number;
+        velocityMax: number;
+        cooldownSeconds: number;
+        confidenceThreshold: string;
+        allowedCurrencies: readonly string[];
+        unknownCounterpartyOutcome: 'ESCALATE' | 'VETO';
       };
-      isFrozen: boolean;
-      sha256: string;
     }>('/api/policy', { method: 'GET' }),
 
   getScenarios: () =>
