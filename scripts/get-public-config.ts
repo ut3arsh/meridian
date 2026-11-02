@@ -7,7 +7,7 @@ async function main() {
     headers: { Authorization: `Bearer ${key}` }
   });
   console.log(`HTTP Status: ${res.status}`);
-  const data = await res.json();
+  const data = (await res.json()) as Record<string, unknown>;
   console.log('Keys:', Object.keys(data));
   console.log('Values:', JSON.stringify(data, null, 2));
 }
