@@ -99,7 +99,7 @@ export const PublicConfigSchema = z.object({
   viewerCanRunReplay: z.boolean(),
   aiAssistantEnabled: z.boolean().optional(),
   aiModelLabel: z.string().optional(),
-  policySummary: z.record(z.unknown()),
+  policySummary: z.record(z.string(), z.unknown()),
 });
 
 export const LedgerVerifyResultSchema = z.object({

@@ -44,6 +44,13 @@ export class ReadOnlyApiClient {
   }
 
   getCase = (id: string) => this.get<unknown>(`/api/cases/${id}`);
+  listCases = (params?: { limit?: number; status?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.limit) q.set('limit', String(params.limit));
+    if (params?.status) q.set('status', params.status);
+    const qs = q.toString();
+    return this.get<unknown>(`/api/cases${qs ? `?${qs}` : ''}`);
+  };
   verifyLedger = () => this.get<unknown>('/api/ledger/verify');
   listOpenReceivables = () => this.get<unknown>('/api/trust/receivables');
   listRuleResults = (limit = 100) => this.get<unknown>(`/api/trust/rule-results?limit=${limit}`);

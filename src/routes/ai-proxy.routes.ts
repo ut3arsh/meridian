@@ -147,10 +147,24 @@ aiProxyRouter.post(
 
       const upstreamPayload: Record<string, unknown> = {
         model: env.LLM_MODEL,
-        messages: messages.map((m: { role?: string; content?: unknown }) => ({
-          role: m.role || 'user',
-          content: m.content || '',
-        })),
+        messages: messages.map(
+          (m: {
+            role?: string;
+            content?: unknown;
+            tool_calls?: unknown;
+            tool_call_id?: string;
+            name?: string;
+          }) => {
+            const formatted: Record<string, unknown> = {
+              role: m.role || 'user',
+              content: m.content !== undefined ? m.content : '',
+            };
+            if (m.tool_calls) formatted.tool_calls = m.tool_calls;
+            if (m.tool_call_id) formatted.tool_call_id = m.tool_call_id;
+            if (m.name) formatted.name = m.name;
+            return formatted;
+          }
+        ),
         max_tokens: cappedMaxTokens,
         temperature: typeof req.body?.temperature === 'number' ? req.body.temperature : 0.1,
       };

@@ -231,6 +231,42 @@ export function createMeridianLlmAdapter(options?: {
                   }
                 }
                 messages.push({ role: item.role, content: text });
+              } else if (item.type === 'function_call') {
+                const callItem = item as unknown as {
+                  callId?: string;
+                  id?: string;
+                  name?: string;
+                  arguments?: unknown;
+                };
+                const callId = callItem.callId || callItem.id || '';
+                const fnName = callItem.name || '';
+                const fnArgs =
+                  typeof callItem.arguments === 'string'
+                    ? callItem.arguments
+                    : JSON.stringify(callItem.arguments || {});
+
+                const toolCallObj = {
+                  id: callId,
+                  type: 'function',
+                  function: {
+                    name: fnName,
+                    arguments: fnArgs,
+                  },
+                };
+
+                const lastMsg = messages[messages.length - 1];
+                if (lastMsg && lastMsg.role === 'assistant') {
+                  if (!lastMsg.tool_calls) {
+                    lastMsg.tool_calls = [];
+                  }
+                  (lastMsg.tool_calls as unknown[]).push(toolCallObj);
+                } else {
+                  messages.push({
+                    role: 'assistant',
+                    content: '',
+                    tool_calls: [toolCallObj],
+                  });
+                }
               } else if (item.type === 'function_call_output') {
                 const callId = 'callId' in item ? (item as { callId: string }).callId : ((item as unknown as { toolCallId?: string }).toolCallId || '');
                 messages.push({
@@ -411,23 +447,49 @@ export function createTrustAuditorAgent(
   const explainCaseTool = api.defineAiTool({
     name: 'explain_case',
     description:
-      'Inspects a clearinghouse case and its decision trace. Text fields from cases are wrapped as untrusted data.',
+      'Inspects a clearinghouse case and its decision trace. Text fields from cases are wrapped as untrusted data. Pass the unique caseId (UUID), or a query term/amount (e.g. "4800") to search for and explain the case.',
     params: (s) =>
       s.object({
-        caseId: s.string({ description: 'The unique ID of the case to explain' }),
+        caseId: s.string({ description: 'The unique ID or search term (e.g. amount 4800) of the case to explain' }),
       }),
     execute: async (args, ctx) => {
       try {
-        const c = (await readOnlyApiClient.getCase(args.caseId)) as Record<string, unknown>;
+        let targetId = args.caseId?.trim();
+        if (!targetId) {
+          return ctx.error('caseId parameter is required.');
+        }
+
+        // If not a standard UUID, search by amount or status or recipient
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) {
+          const listRes = (await readOnlyApiClient.listCases({ limit: 100 })) as {
+            cases?: Array<Record<string, unknown>>;
+          };
+          const cleanSearch = targetId.replace(/[\$,]/g, '').trim();
+          const found = (listRes.cases || []).find((row) => {
+            const rowAmt = String(row.requestedAmount || row.amount || '');
+            const rowEmail = String(row.recipientEmail || '');
+            const rowId = String(row.id || '');
+            return (
+              (cleanSearch && (rowAmt === cleanSearch || rowAmt.startsWith(cleanSearch))) ||
+              rowEmail.includes(targetId) ||
+              rowId.includes(targetId)
+            );
+          });
+          if (found && typeof found.id === 'string') {
+            targetId = found.id;
+          }
+        }
+
+        const c = (await readOnlyApiClient.getCase(targetId)) as Record<string, unknown>;
         if (!c) {
-          return ctx.error(`Case ${args.caseId} not found.`);
+          return ctx.error(`Case ${targetId} not found.`);
         }
 
         const decision = (c.policyDecision || c.decision || {}) as Record<string, unknown>;
         const reasons = Array.isArray(decision.reasons) ? decision.reasons.join(', ') : 'None';
 
         return ctx.success(
-          `Case ${args.caseId}: Status=${c.status}, Outcome=${decision.outcome || c.status}, Amount=$${c.requestedAmount || c.amount}, Reasons=${reasons}`,
+          `Case ${targetId}: Status=${c.status}, Outcome=${decision.outcome || c.status}, Amount=$${c.requestedAmount || c.amount}, Reasons=${reasons}`,
           {
             caseId: c.id,
             status: c.status,

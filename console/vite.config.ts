@@ -14,6 +14,22 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    chunkSizeWarningLimit: 2500,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (
+            id.includes('ag-studio') ||
+            id.includes('ag-grid-enterprise') ||
+            id.includes('ag-charts-enterprise')
+          ) {
+            return 'studio-vendor';
+          }
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

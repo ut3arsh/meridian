@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { api, getStoredApiKey, clearStoredApiKey } from './lib/api-client.js';
 import { LoginScreen } from './components/LoginScreen.js';
 import { Shell, ViewType } from './components/Shell.js';
@@ -7,7 +7,10 @@ import { LedgerAuditView } from './views/LedgerAuditView.js';
 import { CounterpartiesAndAgentsView } from './views/CounterpartiesAndAgentsView.js';
 import { AgentLabView } from './views/AgentLabView.js';
 import { PolicyView } from './views/PolicyView.js';
-import { TrustReportView } from './views/TrustReportView.js';
+
+const TrustReportView = lazy(() =>
+  import('./views/TrustReportView.js').then((m) => ({ default: m.TrustReportView }))
+);
 
 export const App: React.FC = () => {
   const [role, setRole] = useState<'admin' | 'viewer' | null>(null);
@@ -70,7 +73,26 @@ export const App: React.FC = () => {
       {activeView === 'counterparties' && <CounterpartiesAndAgentsView role={role} />}
       {activeView === 'agents' && <AgentLabView role={role} />}
       {activeView === 'policy' && <PolicyView />}
-      {activeView === 'trust' && <TrustReportView userRole={role} />}
+      {activeView === 'trust' && (
+        <Suspense
+          fallback={
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '60px 20px',
+                color: 'var(--color-text-muted)',
+                fontSize: '0.9rem',
+              }}
+            >
+              Loading Trust Report Studio...
+            </div>
+          }
+        >
+          <TrustReportView userRole={role} />
+        </Suspense>
+      )}
     </Shell>
   );
 };
