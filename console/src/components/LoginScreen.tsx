@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api, setStoredApiKey } from '../lib/api-client.js';
+import { MeridianWordmark } from './MeridianWordmark.js';
 
 export interface LoginScreenProps {
   onLoginSuccess: (role: 'admin' | 'viewer') => void;
@@ -87,16 +88,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           padding: 32,
         }}
       >
-        <div style={{ marginBottom: 24, textAlign: 'center' }}>
+        <div style={{ marginBottom: 24, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <MeridianWordmark size="lg" showSubtitle={false} />
           <h1
             style={{
-              fontSize: '1.4rem',
+              fontSize: '1.2rem',
               fontWeight: 700,
               letterSpacing: '0.04em',
               textTransform: 'uppercase',
+              marginTop: 10,
             }}
           >
-            Meridian Trust Console
+            Trust Console
           </h1>
           <p
             style={{

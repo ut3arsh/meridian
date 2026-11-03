@@ -1,6 +1,36 @@
 :root {
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Typography Scale */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Spacing Scale (4, 8, 12, 16, 24, 32) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Semantic Status Tokens (Dark Mode - All WCAG AA >= 4.5:1) */
+  --color-status-veto: #f87171;
+  --color-status-veto-bg: rgba(239, 68, 68, 0.16);
+  --color-status-veto-border: rgba(239, 68, 68, 0.35);
+
+  --color-status-escalate: #fbbf24;
+  --color-status-escalate-bg: rgba(245, 158, 11, 0.16);
+  --color-status-escalate-border: rgba(245, 158, 11, 0.35);
+
+  --color-status-cleared: #34d399;
+  --color-status-cleared-bg: rgba(16, 185, 129, 0.16);
+  --color-status-cleared-border: rgba(16, 185, 129, 0.35);
+
+  --color-status-observed: #94a3b8;
+  --color-status-observed-bg: rgba(148, 163, 184, 0.12);
+  --color-status-observed-border: rgba(148, 163, 184, 0.3);
+
+  --color-status-synthetic: #a5b4fc;
+  --color-status-synthetic-bg: rgba(99, 102, 241, 0.14);
+  --color-status-synthetic-border: rgba(99, 102, 241, 0.3);
 
   /* Color Palette - Dark Default */
   --color-bg: #0b0f17;
@@ -35,6 +65,26 @@
 }
 
 body[data-ag-theme-mode='light'] {
+  /* Semantic Status Tokens (Light Mode - All WCAG AA >= 4.5:1) */
+  --color-status-veto: #b91c1c;
+  --color-status-veto-bg: #fee2e2;
+  --color-status-veto-border: #fca5a5;
+
+  --color-status-escalate: #b45309;
+  --color-status-escalate-bg: #fef3c7;
+  --color-status-escalate-border: #fcd34d;
+
+  --color-status-cleared: #047857;
+  --color-status-cleared-bg: #d1fae5;
+  --color-status-cleared-border: #6ee7b7;
+
+  --color-status-observed: #475569;
+  --color-status-observed-bg: #f1f5f9;
+  --color-status-observed-border: #cbd5e1;
+
+  --color-status-synthetic: #4338ca;
+  --color-status-synthetic-bg: #e0e7ff;
+  --color-status-synthetic-border: #a5b4fc;
   --color-bg: #f8fafc;
   --color-bg-card: #ffffff;
   --color-bg-sidebar: #f1f5f9;
@@ -223,33 +273,39 @@ body {
 .status-valid,
 .status-active,
 .status-pass {
-  background-color: var(--color-success-bg);
-  color: var(--color-success);
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background-color: var(--color-status-cleared-bg);
+  color: var(--color-status-cleared);
+  border: 1px solid var(--color-status-cleared-border);
 }
 
 .status-vetoed,
 .status-broken,
 .status-fail,
 .status-suspended {
-  background-color: var(--color-danger-bg);
-  color: var(--color-danger);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  background-color: var(--color-status-veto-bg);
+  color: var(--color-status-veto);
+  border: 1px solid var(--color-status-veto-border);
 }
 
 .status-escalated,
 .status-needs-review,
 .status-warning {
-  background-color: var(--color-warning-bg);
-  color: var(--color-warning);
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background-color: var(--color-status-escalate-bg);
+  color: var(--color-status-escalate);
+  border: 1px solid var(--color-status-escalate-border);
 }
 
 .status-observed,
 .status-pending {
-  background-color: var(--color-bg-input);
-  color: var(--color-text-muted);
-  border: 1px solid var(--color-border);
+  background-color: var(--color-status-observed-bg);
+  color: var(--color-status-observed);
+  border: 1px solid var(--color-status-observed-border);
+}
+
+.status-indigo {
+  background-color: var(--color-status-synthetic-bg);
+  color: var(--color-status-synthetic);
+  border: 1px solid var(--color-status-synthetic-border);
 }
 
 .synthetic-badge {
@@ -484,4 +540,16 @@ pre.code-view {
 .toast-error {
   background-color: var(--color-danger);
   color: #ffffff;
+}
+
+
+/* Accessibility: High-Visibility Focus Rings */
+:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--color-border-focus) !important;
+  outline-offset: 2px !important;
 }

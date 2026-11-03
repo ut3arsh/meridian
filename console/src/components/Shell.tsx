@@ -3,6 +3,7 @@ import { api, clearStoredApiKey } from '../lib/api-client.js';
 import { StatusPill } from './StatusPill.js';
 import { LedgerIntegrityModal, VerifyResultData } from './LedgerIntegrityModal.js';
 import { SandboxModal } from './SandboxModal.js';
+import { MeridianWordmark } from './MeridianWordmark.js';
 
 export type ViewType =
   | 'agents'
@@ -127,10 +128,7 @@ export const Shell: React.FC<ShellProps> = ({
       {/* Sidebar */}
       <aside className="sidebar">
         <div className="sidebar-header">
-          <div className="sidebar-logo">
-            <span style={{ letterSpacing: '0.06em', fontWeight: 800 }}>MERIDIAN</span>
-          </div>
-          <div className="sidebar-tagline">Trust Clearinghouse</div>
+          <MeridianWordmark size="md" showSubtitle={true} />
         </div>
 
         {/* Navigation order strictly conforming to Section C IA */}
