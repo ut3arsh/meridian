@@ -16,5 +16,6 @@ This directory contains one-off developer diagnostic scripts, test probes, and e
 - `check-llm-status.ts`: Safe diagnostic checking LLM configuration presence without exposing keys.
 - `check-receivables.ts`: Validates receivables aggregation logic directly against the active database.
 - `get-public-config.ts`: Fetches `/api/config/public` to confirm public flags and model labels.
+- `test-asset-headers.ts`: Verifies HTTP response compression (gzip/br) and Cache-Control headers on static hashed console assets.
 - `test-auditor-prompts.ts`: Drives test queries through the AI proxy to inspect auditor tool invocations.
 - `test-transition.ts`: Diagnostic runner to inspect state machine transitions against local DB.

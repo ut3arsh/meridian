@@ -1,4 +1,5 @@
-import express, { Express } from 'express';
+import express, { Express, Request, Response } from 'express';
+import compression from 'compression';
 import path from 'node:path';
 import fs from 'node:fs';
 import { env } from './config/env.js';
@@ -17,6 +18,22 @@ import { errorHandler } from './middleware/error-handler.js';
 
 export function createApp(): Express {
   const app = express();
+
+  // Response compression (gzip/deflate)
+  // Bypasses SSE streaming endpoints so real-time token delivery is never buffered
+  app.use(
+    compression({
+      filter: (req: Request, res: Response) => {
+        if (
+          req.headers.accept === 'text/event-stream' ||
+          req.path?.includes('/api/ai/v1/chat/completions')
+        ) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    })
+  );
 
   // Mount webhook router BEFORE express.json() to capture raw request buffer
   app.use('/api/webhooks', webhookRouter);
@@ -39,6 +56,7 @@ export function createApp(): Express {
   // Console static serving and SPA fallback
   if (env.CONSOLE_ENABLED) {
     const consoleDistDir = path.resolve(process.cwd(), 'console/dist');
+    const consoleAssetsDir = path.join(consoleDistDir, 'assets');
     const indexHtmlPath = path.join(consoleDistDir, 'index.html');
 
     // CSP headers for console: no inline scripts, styles allow inline for AG Grid dynamic layout
@@ -53,9 +71,25 @@ export function createApp(): Express {
       next();
     });
 
+    // 1. Immutable caching headers for Vite-fingerprinted hashed assets
+    if (fs.existsSync(consoleAssetsDir)) {
+      app.use(
+        '/console/assets',
+        express.static(consoleAssetsDir, {
+          maxAge: '1y',
+          immutable: true,
+          etag: true,
+          setHeaders: (res) => {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          },
+        })
+      );
+    }
+
     // Direct handler for /console and /console/ to avoid trailing-slash 301 redirects
     app.get(['/console', '/console/'], (_req, res) => {
       if (fs.existsSync(indexHtmlPath)) {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(indexHtmlPath);
       } else {
         res.status(200).send(
@@ -64,17 +98,24 @@ export function createApp(): Express {
       }
     });
 
+    // General console static assets (favicon, manifest, etc.)
     app.use(
       '/console',
       express.static(consoleDistDir, {
-        maxAge: env.NODE_ENV === 'production' ? '1d' : 0,
+        maxAge: 0,
         etag: true,
         redirect: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
       })
     );
 
     app.get(/^\/console(?:\/.*)?$/, (_req, res) => {
       if (fs.existsSync(indexHtmlPath)) {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(indexHtmlPath);
       } else {
         res.status(200).send(
