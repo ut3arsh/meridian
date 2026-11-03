@@ -2,7 +2,7 @@ import React from 'react';
 import { getStatusMeta } from '../lib/rule-labels.js';
 
 export interface StatusPillProps {
-  status: string;
+  status?: string | null;
   label?: string;
   synthetic?: boolean;
   isReal?: boolean;

@@ -183,8 +183,17 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
   },
 };
 
-export function getRuleMeta(ruleId: string): RuleMeta {
-  const norm = ruleId.trim();
+export function getRuleMeta(ruleId?: string | null): RuleMeta {
+  const norm = (ruleId ?? '').trim();
+  if (!norm) {
+    return {
+      id: 'UNKNOWN',
+      label: 'Unknown Rule',
+      shortExplanation: 'Unspecified rule',
+      kind: 'HARD',
+      colorToken: 'slate',
+    };
+  }
   if (RULE_DICTIONARY[norm]) {
     return RULE_DICTIONARY[norm];
   }
@@ -197,8 +206,16 @@ export function getRuleMeta(ruleId: string): RuleMeta {
   };
 }
 
-export function getStatusMeta(status: string): StatusMeta {
-  const norm = status.trim().toUpperCase();
+export function getStatusMeta(status?: string | null): StatusMeta {
+  const norm = (status ?? '').trim().toUpperCase();
+  if (!norm) {
+    return {
+      status: 'UNKNOWN',
+      label: 'Unknown',
+      shortExplanation: 'Unspecified status',
+      colorToken: 'slate',
+    };
+  }
   if (STATUS_DICTIONARY[norm]) {
     return STATUS_DICTIONARY[norm];
   }
