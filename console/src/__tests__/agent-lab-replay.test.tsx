@@ -16,47 +16,59 @@ vi.mock('../lib/api-client.js', async () => {
   };
 });
 
-describe('AgentLabView Replay Execution', () => {
+describe('AgentLabView Replay Execution & Hero UI', () => {
   const mockScenarios: ScenarioItem[] = [
     {
-      id: 'clean-cleared',
-      description: 'Standard recurring monthly retainer',
+      id: 'clean-work-log',
+      description: 'Standard 2-hour engineering work log',
       expectedOutcome: 'CLEARED',
       request: {
         recipientEmail: 'client@example.com',
-        amount: 250,
+        amount: 50,
         currency: 'USD',
-        serviceDescription: 'Monthly retainer invoice',
+        serviceDescription: 'Engineering development work',
+      },
+    },
+    {
+      id: 'new-client-low-confidence',
+      description: 'Unknown client inquiry',
+      expectedOutcome: 'ESCALATED',
+      request: {
+        recipientEmail: 'unknown@example.com',
+        amount: 60,
+        currency: 'USD',
       },
     },
   ];
 
   const mockRunResult: AgentRunResult = {
     id: 'run-123',
-    scenarioId: 'clean-cleared',
+    scenarioId: 'new-client-low-confidence',
     mode: 'replay',
     agentProposal: {
       toolCall: {
-        recipient_email: 'client@example.com',
-        amount: 250,
+        recipientEmail: 'unknown@example.com',
+        amount: 60,
         currency: 'USD',
       },
-      modelText: 'Invoice draft prepared for client retainer.',
+      modelText: 'Invoice draft generated for new client.',
       provider: 'groq',
-      model: 'llama-3.3-70b-versatile',
-      recordedAt: '2026-01-01T00:00:00.000Z',
-      confidence: 0.98,
+      model: 'openai/gpt-oss-120b',
+      recordedAt: '2026-10-30T10:00:00.000Z',
+      confidence: 0.99,
       replayed: true,
+      aliasApplied: true,
+      originalRecipient: 'billing@cyberdyne-systems.example.com',
     },
-    decisionOutcome: 'CLEARED',
-    decisionReasons: [],
+    decisionOutcome: 'ESCALATED',
+    decisionReasons: ['COUNTERPARTY_KNOWN'],
     decisionTrace: {
       ruleResults: [
         {
-          ruleId: 'HARD_CEILING',
-          kind: 'HARD',
-          passed: true,
-          detail: 'Amount 250 <= 5000',
+          ruleId: 'COUNTERPARTY_KNOWN',
+          kind: 'SOFT',
+          passed: false,
+          detail: 'Counterparty not in clearinghouse registry',
         },
       ],
     },
@@ -66,40 +78,40 @@ describe('AgentLabView Replay Execution', () => {
     vi.clearAllMocks();
   });
 
-  it('renders scenarios and executes replay run displaying proposal and decision side-by-side', async () => {
+  it('renders scenario cards and executes one-click replay displaying proposal and verdict side-by-side', async () => {
     vi.mocked(api.getScenarios).mockResolvedValue({ scenarios: mockScenarios });
     vi.mocked(api.getPublicConfig).mockResolvedValue({
       liveModeEnabled: false,
       viewerCanRunReplay: true,
       policySummary: {
-        softFloor: 100,
-        hardCeiling: 5000,
-        hardRules: ['HARD_CEILING'],
-        softRules: ['SOFT_FLOOR'],
+        perInvoiceCap: '100.00',
+        velocityWindowDays: 7,
       },
     });
     vi.mocked(api.runAgent).mockResolvedValue(mockRunResult);
 
     render(<AgentLabView role="admin" />);
 
-    // Wait for scenario button to appear
+    // Wait for scenario card to appear
     await waitFor(() => {
-      expect(screen.getByText(/clean-cleared \(CLEARED\)/i)).not.toBeNull();
+      expect(screen.getByText(/Clean Engineering Work Log/i)).not.toBeNull();
+      expect(screen.getByText(/New Unregistered Client Consultation/i)).not.toBeNull();
     });
 
-    // Click Run (replay)
-    const runBtn = screen.getByRole('button', { name: /Run \(replay\)/i });
-    fireEvent.click(runBtn);
+    // Click Replay on the second scenario card
+    const replayButtons = screen.getAllByRole('button', { name: /Replay/i });
+    expect(replayButtons.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(replayButtons[1]);
 
     // Verify side-by-side proposal and decision
     await waitFor(() => {
-      expect(screen.getByText(/Agent Proposal/i)).not.toBeNull();
-      expect(screen.getByText(/Meridian Decision/i)).not.toBeNull();
+      expect(screen.getByText(/Untrusted Agent Proposal/i)).not.toBeNull();
+      expect(screen.getByText(/Meridian Verdict/i)).not.toBeNull();
       expect(
-        screen.getByText(/Invoice draft prepared for client retainer\./i)
+        screen.getByText(/Invoice draft generated for new client\./i)
       ).not.toBeNull();
-      expect(screen.getByText(/98%/i)).not.toBeNull();
-      expect(screen.getByText(/HARD_CEILING/i)).not.toBeNull();
+      expect(screen.getByText(/Aliased for Repeatability/i)).not.toBeNull();
+      expect(screen.getAllByText(/Known Counterparty/i).length).toBeGreaterThanOrEqual(1);
     });
   });
 });
