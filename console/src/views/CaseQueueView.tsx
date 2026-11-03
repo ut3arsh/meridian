@@ -3,6 +3,7 @@ import { AgGridReact } from 'ag-grid-react';
 import { ColDef, RowSelectedEvent } from 'ag-grid-community';
 import { api, CaseRecord, StoredLedgerEntry } from '../lib/api-client.js';
 import { StatusPill } from '../components/StatusPill.js';
+import { getRuleMeta } from '../lib/rule-labels.js';
 import { meridianGridTheme } from '../theme.js';
 
 export interface CaseQueueViewProps {
@@ -30,6 +31,7 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsReviewOnly, setNeedsReviewOnly] = useState(false);
+  const [showTechnicalColumns, setShowTechnicalColumns] = useState(false);
   const [selectedCase, setSelectedCase] = useState<CaseRecord | null>(null);
   const [caseLedger, setCaseLedger] = useState<StoredLedgerEntry[]>([]);
   const [loadingLedger, setLoadingLedger] = useState(false);
@@ -130,6 +132,7 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
 
   const isSyntheticCase = (c: CaseRecord): boolean => {
     if (c.invoiceId?.startsWith('SYNTH-')) return true;
+    if (c.recipientEmail?.includes('example.com')) return true;
     if (typeof c.decisionTraceJson === 'object' && c.decisionTraceJson !== null) {
       const trace = c.decisionTraceJson as { synthetic?: boolean };
       if (trace.synthetic) return true;
@@ -137,18 +140,27 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
     return false;
   };
 
+  const isRealCase = (c: CaseRecord): boolean => {
+    return Boolean(c.paypalInvoiceNumber && !c.paypalInvoiceNumber.startsWith('SYNTH-'));
+  };
+
   const columnDefs = useMemo<ColDef<CaseRecord>[]>(() => {
-    return [
+    const cols: ColDef<CaseRecord>[] = [
       {
         headerName: 'Created',
         field: 'createdAt',
         width: 140,
-        valueFormatter: (p) => (p.value ? new Date(p.value).toLocaleString() : ''),
+        valueGetter: (p) => (p.data?.createdAt ? formatAge(p.data.createdAt) : ''),
+        tooltipValueGetter: (p) =>
+          p.data?.createdAt ? new Date(p.data.createdAt).toLocaleString() : '',
       },
-      {
+    ];
+
+    if (showTechnicalColumns) {
+      cols.push({
         headerName: 'Case ID',
         field: 'id',
-        width: 120,
+        width: 130,
         cellRenderer: (p: { value: string }) => {
           return (
             <span
@@ -164,29 +176,71 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
             </span>
           );
         },
-      },
-      {
-        headerName: 'Agent',
-        field: 'agentId',
-        width: 130,
-        valueGetter: (p) => p.data?.agent?.name ?? p.data?.agentId ?? '',
-      },
+      });
+    }
+
+    cols.push(
       {
         headerName: 'Recipient',
         field: 'recipientEmail',
-        width: 200,
+        width: 220,
         filter: 'agTextColumnFilter',
+        cellRenderer: (p: { data?: CaseRecord }) => {
+          if (!p.data) return null;
+          const isReal = isRealCase(p.data);
+          const isSynth = isSyntheticCase(p.data);
+          return (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {p.data.recipientEmail}
+              </span>
+              {isReal ? (
+                <span
+                  style={{
+                    fontSize: '0.64rem',
+                    fontWeight: 700,
+                    padding: '1px 5px',
+                    borderRadius: 3,
+                    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                    color: '#10b981',
+                    border: '1px solid rgba(16, 185, 129, 0.3)',
+                  }}
+                  title="Real PayPal sandbox invoice dispatched"
+                >
+                  REAL
+                </span>
+              ) : isSynth ? (
+                <span
+                  style={{
+                    fontSize: '0.64rem',
+                    fontWeight: 600,
+                    padding: '1px 5px',
+                    borderRadius: 3,
+                    backgroundColor: 'rgba(99, 102, 241, 0.12)',
+                    color: '#818cf8',
+                    border: '1px solid rgba(99, 102, 241, 0.25)',
+                  }}
+                  title="Synthetic simulation test case"
+                >
+                  SYNTH
+                </span>
+              ) : null}
+            </div>
+          );
+        },
       },
       {
         headerName: 'Amount',
         field: 'amount',
         width: 130,
+        headerClass: 'text-right',
+        cellClass: 'tabular-nums text-right',
         cellRenderer: (p: { data?: CaseRecord }) => {
           if (!p.data) return null;
           const amt = Number(p.data.amount).toFixed(2);
           return (
-            <span className="tabular-nums" style={{ fontWeight: 600 }}>
-              ${amt} {p.data.currency}
+            <span style={{ fontWeight: 600 }}>
+              ${amt} <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>{p.data.currency}</span>
             </span>
           );
         },
@@ -194,38 +248,92 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
       {
         headerName: 'Status',
         field: 'status',
-        width: 160,
+        width: 170,
         filter: 'agTextColumnFilter',
         cellRenderer: (p: { data?: CaseRecord }) => {
           if (!p.data) return null;
+          const isReal = isRealCase(p.data);
+          const isSynth = isSyntheticCase(p.data);
           return (
             <StatusPill
               status={p.data.status}
-              synthetic={isSyntheticCase(p.data)}
+              synthetic={!isReal && isSynth}
+              isReal={isReal}
             />
           );
         },
       },
       {
-        headerName: 'Autonomy',
-        field: 'agentId',
-        width: 140,
-        valueGetter: (p) => p.data?.agent?.autonomyLevel ?? 'AUTONOMOUS',
-      },
-      {
-        headerName: 'Reasons',
+        headerName: 'Policy Reasons',
         field: 'reasons',
-        width: 180,
-        valueGetter: (p) => (p.data?.reasons ?? []).join(', '),
-      },
-      {
-        headerName: 'Age',
-        field: 'createdAt',
-        width: 100,
-        valueGetter: (p) => (p.data?.createdAt ? formatAge(p.data.createdAt) : ''),
-      },
-    ];
-  }, []);
+        width: 240,
+        cellRenderer: (p: { data?: CaseRecord }) => {
+          const rawReasons = p.data?.reasons ?? [];
+          if (rawReasons.length === 0) {
+            return <span style={{ color: 'var(--color-text-dim)', fontSize: '0.78rem' }}>None</span>;
+          }
+          return (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', overflow: 'hidden' }}>
+              {rawReasons.map((r, i) => {
+                const meta = getRuleMeta(r);
+                return (
+                  <span
+                    key={i}
+                    title={`${meta.label}: ${meta.shortExplanation} (${r})`}
+                    style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      padding: '2px 6px',
+                      borderRadius: 4,
+                      backgroundColor:
+                        meta.colorToken === 'red'
+                          ? 'rgba(239, 68, 68, 0.15)'
+                          : meta.colorToken === 'amber'
+                          ? 'rgba(245, 158, 11, 0.15)'
+                          : 'rgba(148, 163, 184, 0.15)',
+                      color:
+                        meta.colorToken === 'red'
+                          ? '#ef4444'
+                          : meta.colorToken === 'amber'
+                          ? '#f59e0b'
+                          : 'var(--color-text)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    <span>{meta.label}</span>
+                    <span className="font-mono" style={{ fontSize: '0.64rem', opacity: 0.65 }}>
+                      {r}
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          );
+        },
+      }
+    );
+
+    if (showTechnicalColumns) {
+      cols.push(
+        {
+          headerName: 'Agent',
+          field: 'agentId',
+          width: 140,
+          valueGetter: (p) => p.data?.agent?.name ?? p.data?.agentId ?? '',
+        },
+        {
+          headerName: 'Autonomy',
+          field: 'agentId',
+          width: 130,
+          valueGetter: (p) => p.data?.agent?.autonomyLevel ?? 'L2_BOUNDED',
+        }
+      );
+    }
+
+    return cols;
+  }, [showTechnicalColumns]);
 
   // Policy trace items for detail panel
   const policyTraceItems = useMemo(() => {
@@ -250,15 +358,27 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: 12,
+          flexWrap: 'wrap',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button
             className={`btn ${needsReviewOnly ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setNeedsReviewOnly((prev) => !prev)}
+            style={{ fontSize: '0.8rem' }}
           >
             {needsReviewOnly ? 'Showing: Needs Review' : 'Filter: Needs Review'}
           </button>
+
+          <button
+            className={`btn ${showTechnicalColumns ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setShowTechnicalColumns((prev) => !prev)}
+            style={{ fontSize: '0.8rem' }}
+            title="Toggle technical IDs and autonomy metadata columns"
+          >
+            {showTechnicalColumns ? 'Hide Tech Columns' : 'Show Tech Columns'}
+          </button>
+
           <span style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
             Total: {filteredCases.length} cases
           </span>
@@ -275,6 +395,7 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
                   setActionType('approve');
                   setActionError(null);
                 }}
+                style={{ fontSize: '0.8rem' }}
               >
                 Approve Case
               </button>
@@ -286,6 +407,7 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
                   setActionType('reject');
                   setActionError(null);
                 }}
+                style={{ fontSize: '0.8rem' }}
               >
                 Reject Case
               </button>
@@ -296,40 +418,122 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
             className="btn btn-secondary"
             onClick={loadCases}
             disabled={loading}
+            style={{ fontSize: '0.8rem' }}
           >
             {loading ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
       </div>
 
+      {/* Error state with retry button */}
       {error && (
         <div
           style={{
-            padding: '10px 14px',
+            padding: '12px 16px',
             backgroundColor: 'var(--color-danger-bg)',
             color: 'var(--color-danger)',
             borderRadius: 6,
             fontSize: '0.85rem',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
           }}
         >
-          {error}
+          <span>Error loading case queue: {error}</span>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={loadCases}
+            style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Skeleton Loading State */}
+      {loading && cases.length === 0 && (
+        <div
+          className="card"
+          style={{
+            padding: 24,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            backgroundColor: 'var(--color-bg-card)',
+          }}
+        >
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div
+              key={i}
+              style={{
+                height: 38,
+                borderRadius: 4,
+                backgroundColor: 'var(--color-bg-subtle, rgba(255, 255, 255, 0.04))',
+                animation: 'pulse 1.5s infinite',
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!loading && filteredCases.length === 0 && (
+        <div
+          className="card"
+          style={{
+            padding: 48,
+            textAlign: 'center',
+            backgroundColor: 'var(--color-bg-card)',
+            border: '1px dashed var(--color-border)',
+          }}
+        >
+          <div style={{ fontSize: '1.8rem', marginBottom: 8 }}>📭</div>
+          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 6px 0' }}>
+            No Cases Found
+          </h3>
+          <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: '0 0 16px 0' }}>
+            {needsReviewOnly
+              ? 'There are currently no cases awaiting human review.'
+              : 'The clearinghouse queue has no active cases.'}
+          </p>
+          {needsReviewOnly ? (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setNeedsReviewOnly(false)}
+            >
+              Show All Cases
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={loadCases}
+            >
+              Refresh Case Queue
+            </button>
+          )}
         </div>
       )}
 
       {/* Main Grid */}
-      <div className="card" style={{ height: 420, padding: 0, overflow: 'hidden' }}>
-        <AgGridReact<CaseRecord>
-          theme={meridianGridTheme}
-          rowData={filteredCases}
-          columnDefs={columnDefs}
-          rowSelection={{ mode: 'singleRow' }}
-          onRowSelected={handleRowSelected}
-          defaultColDef={{
-            sortable: true,
-            resizable: true,
-          }}
-        />
-      </div>
+      {(!loading || cases.length > 0) && filteredCases.length > 0 && (
+        <div className="card" style={{ height: 440, padding: 0, overflow: 'hidden' }}>
+          <AgGridReact<CaseRecord>
+            theme={meridianGridTheme}
+            rowData={filteredCases}
+            columnDefs={columnDefs}
+            rowHeight={42}
+            rowSelection={{ mode: 'singleRow' }}
+            onRowSelected={handleRowSelected}
+            defaultColDef={{
+              sortable: true,
+              resizable: true,
+            }}
+          />
+        </div>
+      )}
 
       {/* Detail Panel */}
       {selectedCase && (
@@ -344,17 +548,18 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
             }}
           >
             <div>
-              <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>Case Detail</h2>
+              <h2 style={{ fontSize: '1rem', fontWeight: 600, margin: 0 }}>Case Detail</h2>
               <div
                 className="font-mono"
                 style={{ fontSize: '0.78rem', color: 'var(--color-text-dim)', marginTop: 2 }}
               >
-                ID: {selectedCase.id}
+                UUID: {selectedCase.id}
               </div>
             </div>
             <StatusPill
               status={selectedCase.status}
-              synthetic={isSyntheticCase(selectedCase)}
+              synthetic={!isRealCase(selectedCase) && isSyntheticCase(selectedCase)}
+              isReal={isRealCase(selectedCase)}
             />
           </div>
 
@@ -362,7 +567,7 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
             {/* Policy Trace Table */}
             <div>
               <h3 style={{ fontSize: '0.88rem', fontWeight: 600, marginBottom: 8 }}>
-                Policy Trace
+                Policy Rules Evaluation Trace
               </h3>
               {policyTraceItems.length === 0 ? (
                 <div style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}>
@@ -378,38 +583,59 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
                 >
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
-                      <th style={{ padding: '6px 8px' }}>Rule ID</th>
+                      <th style={{ padding: '6px 8px' }}>Rule</th>
                       <th style={{ padding: '6px 8px' }}>Kind</th>
                       <th style={{ padding: '6px 8px' }}>Result</th>
                       <th style={{ padding: '6px 8px' }}>Detail</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {policyTraceItems.map((r, i) => (
-                      <tr key={i} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
-                        <td className="font-mono" style={{ padding: '6px 8px' }}>{r.ruleId}</td>
-                        <td style={{ padding: '6px 8px' }}>{r.kind}</td>
-                        <td style={{ padding: '6px 8px' }}>
-                          <StatusPill status={r.passed ? 'PASS' : 'FAIL'} />
-                        </td>
-                        <td style={{ padding: '6px 8px', color: 'var(--color-text-muted)' }}>
-                          {r.detail ?? '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {policyTraceItems.map((r, i) => {
+                      const meta = getRuleMeta(r.ruleId);
+                      return (
+                        <tr key={i} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
+                          <td style={{ padding: '6px 8px' }}>
+                            <div style={{ fontWeight: 600 }}>{meta.label}</div>
+                            <div className="font-mono" style={{ fontSize: '0.7rem', color: 'var(--color-text-dim)' }}>
+                              {r.ruleId}
+                            </div>
+                          </td>
+                          <td style={{ padding: '6px 8px' }}>{r.kind}</td>
+                          <td style={{ padding: '6px 8px' }}>
+                            <StatusPill status={r.passed ? 'PASS' : 'FAIL'} />
+                          </td>
+                          <td style={{ padding: '6px 8px', color: 'var(--color-text-muted)' }}>
+                            {r.detail ?? '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
             </div>
 
-            {/* Config Snapshot */}
+            {/* Config Snapshot (Collapsed in disclosure) */}
             <div>
               <h3 style={{ fontSize: '0.88rem', fontWeight: 600, marginBottom: 8 }}>
-                Config Snapshot
+                Configuration & Metadata
               </h3>
-              <pre className="code-view" style={{ maxHeight: 200 }}>
-                {JSON.stringify(selectedCase.configSnapshotJson ?? {}, null, 2)}
-              </pre>
+              <details style={{ marginTop: 4 }}>
+                <summary
+                  style={{
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    color: 'var(--color-text-dim)',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                  }}
+                >
+                  View Active Policy Configuration Snapshot (JSON)
+                </summary>
+                <pre className="code-view" style={{ maxHeight: 200, marginTop: 8 }}>
+                  {JSON.stringify(selectedCase.configSnapshotJson ?? {}, null, 2)}
+                </pre>
+              </details>
             </div>
           </div>
 
@@ -451,19 +677,20 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
                         <td className="tabular-nums" style={{ padding: '6px 8px', fontWeight: 600 }}>
                           #{e.sequenceNum}
                         </td>
-                        <td style={{ padding: '6px 8px' }}>
-                          {new Date(e.recordedAt).toLocaleString()}
+                        <td style={{ padding: '6px 8px', color: 'var(--color-text-dim)' }}>
+                          {new Date(e.recordedAt).toLocaleTimeString()}
                         </td>
-                        <td style={{ padding: '6px 8px', fontWeight: 500 }}>
-                          {e.actionType}
-                        </td>
+                        <td style={{ padding: '6px 8px' }}>{e.actionType}</td>
                         <td className="tabular-nums" style={{ padding: '6px 8px' }}>
-                          {e.amount !== null ? `$${Number(e.amount).toFixed(2)}` : '—'}
+                          ${Number(e.amount).toFixed(2)}
                         </td>
                         <td style={{ padding: '6px 8px' }}>
-                          {e.status ? <StatusPill status={e.status} /> : '—'}
+                          <StatusPill status={e.status || 'RECORDED'} />
                         </td>
-                        <td className="font-mono" style={{ padding: '6px 8px', fontSize: '0.72rem' }}>
+                        <td
+                          className="font-mono"
+                          style={{ padding: '6px 8px', fontSize: '0.72rem', color: 'var(--color-text-dim)' }}
+                        >
                           {e.currentHash.slice(0, 10)}...
                         </td>
                       </tr>
@@ -476,85 +703,87 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
         </div>
       )}
 
-      {/* Approve / Reject Dialog */}
-      {actionType && selectedCase && (
-        <div className="modal-overlay" role="dialog" aria-modal="true">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h2 className="modal-title">
-                {actionType === 'approve' ? 'Approve Case' : 'Reject Case'}
-              </h2>
-              <button
-                className="btn btn-secondary"
-                onClick={() => setActionType(null)}
-                style={{ padding: '4px 8px' }}
+      {/* Approval/Rejection Modal */}
+      {actionType && (
+        <div
+          className="modal-overlay"
+          onClick={() => setActionType(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+          }}
+        >
+          <div
+            className="card"
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: '100%', maxWidth: 460, padding: 24 }}
+          >
+            <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: 12 }}>
+              {actionType === 'approve' ? 'Approve Escalated Case' : 'Reject Escalated Case'}
+            </h2>
+            <p style={{ fontSize: '0.82rem', color: 'var(--color-text-dim)', marginBottom: 16 }}>
+              {actionType === 'approve'
+                ? 'Approving mints a single-use dispatch action token authorizing invoice execution.'
+                : 'Rejecting halts the transaction and records a deterministic rejection reason.'}
+            </p>
+
+            {actionError && (
+              <div
+                style={{
+                  padding: '8px 12px',
+                  backgroundColor: 'var(--color-danger-bg)',
+                  color: 'var(--color-danger)',
+                  borderRadius: 4,
+                  fontSize: '0.8rem',
+                  marginBottom: 12,
+                }}
               >
-                ✕
-              </button>
-            </div>
+                {actionError}
+              </div>
+            )}
 
             <form onSubmit={handleActionSubmit}>
-              <div className="modal-body">
-                <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-                  Case ID: <span className="font-mono">{selectedCase.id}</span>
-                  <br />
-                  Amount:{' '}
-                  <span className="tabular-nums" style={{ fontWeight: 600 }}>
-                    ${Number(selectedCase.amount).toFixed(2)} {selectedCase.currency}
-                  </span>
-                </div>
-
-                {actionError && (
-                  <div
-                    style={{
-                      padding: '8px 12px',
-                      backgroundColor: 'var(--color-danger-bg)',
-                      color: 'var(--color-danger)',
-                      borderRadius: 6,
-                      fontSize: '0.8rem',
-                    }}
-                  >
-                    {actionError}
-                  </div>
-                )}
-
-                <div className="form-group">
-                  <label className="form-label" htmlFor="approver-name">
-                    Approver Name *
-                  </label>
-                  <input
-                    id="approver-name"
-                    type="text"
-                    className="form-input"
-                    value={approverName}
-                    onChange={(e) => setApproverName(e.target.value)}
-                    placeholder="e.g. Finance Officer Alice"
-                    required
-                    autoFocus
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label" htmlFor="action-note">
-                    {actionType === 'approve' ? 'Note (Optional)' : 'Rejection Reason *'}
-                  </label>
-                  <textarea
-                    id="action-note"
-                    className="form-textarea"
-                    rows={3}
-                    value={actionNote}
-                    onChange={(e) => setActionNote(e.target.value)}
-                    placeholder={
-                      actionType === 'approve'
-                        ? 'Optional rationale...'
-                        : 'Required rationale for audit log...'
-                    }
-                    required={actionType === 'reject'}
-                  />
-                </div>
+              <div className="form-group" style={{ marginBottom: 12 }}>
+                <label className="form-label" htmlFor="approver-input">
+                  Approver Name *
+                </label>
+                <input
+                  id="approver-input"
+                  className="form-input"
+                  type="text"
+                  placeholder="e.g. Finance Supervisor Jane Doe"
+                  value={approverName}
+                  onChange={(e) => setApproverName(e.target.value)}
+                  disabled={actionSubmitting}
+                  autoFocus
+                />
               </div>
 
-              <div className="modal-footer">
+              <div className="form-group" style={{ marginBottom: 20 }}>
+                <label className="form-label" htmlFor="action-note-input">
+                  {actionType === 'reject' ? 'Rejection Reason *' : 'Audit Note (Optional)'}
+                </label>
+                <textarea
+                  id="action-note-input"
+                  className="form-input"
+                  rows={3}
+                  placeholder={
+                    actionType === 'reject'
+                      ? 'Explain why this invoice is being rejected...'
+                      : 'Optional supervisor review context...'
+                  }
+                  value={actionNote}
+                  onChange={(e) => setActionNote(e.target.value)}
+                  disabled={actionSubmitting}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button
                   type="button"
                   className="btn btn-secondary"

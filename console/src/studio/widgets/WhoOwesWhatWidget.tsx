@@ -157,8 +157,14 @@ export const WhoOwesWhatWidget: React.FC<AgWidgetParams> = (props) => {
                           DISPUTE
                         </span>
                       )}
-                      {!r.synthetic && !r.hasActiveDispute && (
-                        <span className="text-gray-600 font-mono text-[10px]">-</span>
+                      {!r.synthetic && (
+                        <span
+                          data-testid="real-badge"
+                          className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                          title="Real PayPal sandbox executed invoice"
+                        >
+                          REAL
+                        </span>
                       )}
                     </td>
                   </tr>

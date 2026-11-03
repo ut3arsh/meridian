@@ -133,6 +133,8 @@ export const CaseRecordSchema = z.object({
   currency: z.string(),
   status: z.string(),
   invoiceId: z.string().nullable().optional(),
+  paypalInvoiceNumber: z.string().nullable().optional(),
+  draftInvoiceId: z.string().nullable().optional(),
   idempotencyKey: z.string(),
   requestHash: z.string(),
   createdAt: z.string(),
