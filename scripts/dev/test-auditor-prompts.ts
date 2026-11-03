@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 dotenv.config();
-import { createApp } from '../src/app.js';
+import { createApp } from '../../src/app.js';
 
 const adminKey = process.env.ADMIN_API_KEY!;
 const app = createApp();
