@@ -35,6 +35,11 @@ const envSchema = z.object({
     .default(false)
     .transform((val) => val === true || val === 'true'),
   VIEWER_REPLAY_RUNS_PER_HOUR: z.coerce.number().int().positive().default(10),
+  PUBLIC_JUDGE_LOGIN: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .default(false)
+    .transform((val) => val === true || val === 'true'),
   CONSOLE_ENABLED: z
     .union([z.boolean(), z.string()])
     .optional()
@@ -109,7 +114,34 @@ const envSchema = z.object({
   AI_PROXY_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(10),
   AI_PROXY_DAILY_CAP: z.coerce.number().int().positive().default(300),
 }).superRefine((data, ctx) => {
+  if (data.PUBLIC_JUDGE_LOGIN) {
+    if (!data.VIEWER_API_KEY || data.VIEWER_API_KEY.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['PUBLIC_JUDGE_LOGIN'],
+        message: 'PUBLIC_JUDGE_LOGIN requires a configured VIEWER_API_KEY',
+      });
+    }
+  }
+
   if (data.NODE_ENV === 'production') {
+    if (data.PUBLIC_JUDGE_LOGIN) {
+      if (data.VIEWER_CAN_RUN_REPLAY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PUBLIC_JUDGE_LOGIN'],
+          message:
+            'In production, PUBLIC_JUDGE_LOGIN cannot be enabled if viewer can mutate anything (VIEWER_CAN_RUN_REPLAY must be false)',
+        });
+      }
+      if (data.VIEWER_API_KEY && data.ADMIN_API_KEY === data.VIEWER_API_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PUBLIC_JUDGE_LOGIN'],
+          message: 'In production, PUBLIC_JUDGE_LOGIN cannot expose ADMIN_API_KEY as viewer key',
+        });
+      }
+    }
     const envExampleMap = parseEnvExampleValues();
     const forbiddenPattern = /change-me|secret-key|min-32|long-string|example/i;
 

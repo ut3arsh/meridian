@@ -4,7 +4,7 @@ import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
 import { createApp } from '../../src/app.js';
 import { prisma } from '../../src/db/prisma.js';
 import { truncateTables } from '../setup/db-helper.js';
-import { env } from '../../src/config/env.js';
+import { env, parseEnv } from '../../src/config/env.js';
 import { resetViewerReplayRateLimit } from '../../src/routes/agent-run.routes.js';
 
 describe('Roles Matrix & Access Control Integration Tests', () => {
@@ -323,6 +323,78 @@ describe('Roles Matrix & Access Control Integration Tests', () => {
         .send({ scenarioId: 'clean-work-log', mode: 'replay' });
       expect(cappedRes.status).toBe(429);
       expect(cappedRes.body.error).toBe('RATE_LIMIT_EXCEEDED');
+    });
+  });
+
+  describe('Public Judge Entry & Production Mutation Guards', () => {
+    it('GET /api/config/public allows unauthenticated access and reports judgeLogin enabled: false by default', async () => {
+      (env as { PUBLIC_JUDGE_LOGIN: boolean }).PUBLIC_JUDGE_LOGIN = false;
+      const res = await request(app).get('/api/config/public');
+      expect(res.status).toBe(200);
+      expect(res.body.judgeLogin).toEqual({ enabled: false });
+    });
+
+    it('GET /api/config/public exposes public viewer key when PUBLIC_JUDGE_LOGIN is true', async () => {
+      (env as { PUBLIC_JUDGE_LOGIN: boolean }).PUBLIC_JUDGE_LOGIN = true;
+      (env as { VIEWER_API_KEY?: string }).VIEWER_API_KEY = viewerKey;
+
+      const res = await request(app).get('/api/config/public');
+      expect(res.status).toBe(200);
+      expect(res.body.judgeLogin).toEqual({
+        enabled: true,
+        key: viewerKey,
+      });
+    });
+
+    it('refuses PUBLIC_JUDGE_LOGIN when VIEWER_API_KEY is missing', () => {
+      const validBase = {
+        NODE_ENV: 'development',
+        DATABASE_URL: 'postgresql://dummy:5432/db',
+        ACTION_TOKEN_SECRET: 'a'.repeat(32),
+        ADMIN_API_KEY: 'b'.repeat(32),
+        SCENARIO_AGENT_SECRET: 'c'.repeat(32),
+        PUBLIC_JUDGE_LOGIN: 'true',
+        // VIEWER_API_KEY omitted
+      };
+
+      expect(() => parseEnv(validBase)).toThrow(/PUBLIC_JUDGE_LOGIN requires a configured VIEWER_API_KEY/);
+    });
+
+    it('production guard: refuses PUBLIC_JUDGE_LOGIN when viewer can mutate anything (VIEWER_CAN_RUN_REPLAY: true)', () => {
+      const validProductionBase = {
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://dummy:5432/db',
+        PAYPAL_BASE_URL: 'https://api-m.sandbox.paypal.com',
+        ACTION_TOKEN_SECRET: '1234567890abcdef1234567890abcdef',
+        ADMIN_API_KEY: 'admin1234567890abcdef1234567890abcdef',
+        VIEWER_API_KEY: 'viewer1234567890abcdef1234567890abcdef',
+        SCENARIO_AGENT_SECRET: 'scen1234567890abcdef1234567890abcdef',
+        PUBLIC_JUDGE_LOGIN: 'true',
+        VIEWER_CAN_RUN_REPLAY: 'true', // Mutation capability!
+      };
+
+      expect(() => parseEnv(validProductionBase)).toThrow(
+        /In production, PUBLIC_JUDGE_LOGIN cannot be enabled if viewer can mutate anything/
+      );
+    });
+
+    it('production guard: refuses PUBLIC_JUDGE_LOGIN if VIEWER_API_KEY equals ADMIN_API_KEY', () => {
+      const sameKey = 'sharedsecret1234567890abcdef1234567890abcdef';
+      const validProductionBase = {
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://dummy:5432/db',
+        PAYPAL_BASE_URL: 'https://api-m.sandbox.paypal.com',
+        ACTION_TOKEN_SECRET: '1234567890abcdef1234567890abcdef',
+        ADMIN_API_KEY: sameKey,
+        VIEWER_API_KEY: sameKey,
+        SCENARIO_AGENT_SECRET: 'scen1234567890abcdef1234567890abcdef',
+        PUBLIC_JUDGE_LOGIN: 'true',
+        VIEWER_CAN_RUN_REPLAY: 'false',
+      };
+
+      expect(() => parseEnv(validProductionBase)).toThrow(
+        /In production, PUBLIC_JUDGE_LOGIN cannot expose ADMIN_API_KEY/
+      );
     });
   });
 });

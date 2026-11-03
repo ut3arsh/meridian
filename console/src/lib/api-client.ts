@@ -99,6 +99,12 @@ export const PublicConfigSchema = z.object({
   viewerCanRunReplay: z.boolean(),
   aiAssistantEnabled: z.boolean().optional(),
   aiModelLabel: z.string().optional(),
+  judgeLogin: z
+    .object({
+      enabled: z.boolean(),
+      key: z.string().optional(),
+    })
+    .optional(),
   policySummary: z.record(z.string(), z.unknown()),
 });
 

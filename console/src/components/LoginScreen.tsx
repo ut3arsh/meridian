@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { api, setStoredApiKey } from '../lib/api-client.js';
 
 export interface LoginScreenProps {
@@ -9,6 +9,39 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [apiKey, setApiKey] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [judgeLogin, setJudgeLogin] = useState<{ enabled: boolean; key?: string } | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    api
+      .getPublicConfig()
+      .then((cfg) => {
+        if (mounted && cfg.judgeLogin) {
+          setJudgeLogin(cfg.judgeLogin);
+        }
+      })
+      .catch(() => {
+        // Public config optional; fails gracefully if backend is unreachable
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleJudgeLogin = async () => {
+    if (!judgeLogin?.key) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setStoredApiKey(judgeLogin.key);
+      const res = await api.getMe();
+      onLoginSuccess(res.role);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Judge login failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,6 +125,72 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           </div>
         )}
 
+        {judgeLogin?.enabled && judgeLogin?.key && (
+          <div style={{ marginBottom: 20 }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleJudgeLogin}
+              disabled={loading}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                padding: '10px 14px',
+                fontWeight: 600,
+                backgroundColor: 'rgba(59, 130, 246, 0.08)',
+                border: '1px solid rgba(59, 130, 246, 0.3)',
+                color: 'var(--color-text)',
+                cursor: 'pointer',
+                borderRadius: 6,
+              }}
+            >
+              <span>⚖️</span>
+              <span>Enter as read-only judge</span>
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  padding: '2px 6px',
+                  borderRadius: 4,
+                  backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                  color: '#60a5fa',
+                  marginLeft: 'auto',
+                  fontWeight: 600,
+                }}
+              >
+                READ-ONLY
+              </span>
+            </button>
+            <p
+              style={{
+                fontSize: '0.72rem',
+                color: 'var(--color-text-dim)',
+                marginTop: 6,
+                textAlign: 'center',
+                lineHeight: 1.4,
+              }}
+            >
+              Public evaluation key. Inspect cases, ledger, and telemetry with zero mutation access.
+            </p>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                margin: '18px 0 14px 0',
+                color: 'var(--color-text-dim)',
+                fontSize: '0.72rem',
+              }}
+            >
+              <div style={{ flex: 1, height: 1, backgroundColor: 'var(--color-border)' }} />
+              <span style={{ padding: '0 8px' }}>or manual key</span>
+              <div style={{ flex: 1, height: 1, backgroundColor: 'var(--color-border)' }} />
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit}>
           <div className="form-group" style={{ marginBottom: 20 }}>
             <label className="form-label" htmlFor="api-key-input">
@@ -105,7 +204,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               disabled={loading}
-              autoFocus
+              autoFocus={!judgeLogin?.enabled}
             />
           </div>
 

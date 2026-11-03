@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { LoginScreen } from '../components/LoginScreen.js';
+import { Shell } from '../components/Shell.js';
 import { CaseQueueView } from '../views/CaseQueueView.js';
-import { api, CaseRecord } from '../lib/api-client.js';
+import { api, setStoredApiKey, CaseRecord } from '../lib/api-client.js';
 
 vi.mock('../lib/api-client.js', async () => {
   const actual = await vi.importActual<typeof import('../lib/api-client.js')>('../lib/api-client.js');
@@ -11,19 +12,37 @@ vi.mock('../lib/api-client.js', async () => {
     api: {
       ...actual.api,
       getMe: vi.fn(),
+      getPublicConfig: vi.fn(),
       getCases: vi.fn(),
       getCase: vi.fn(),
       getCaseLedger: vi.fn(),
       approveCase: vi.fn(),
       rejectCase: vi.fn(),
+      verifyLedger: vi.fn().mockResolvedValue({
+        valid: true,
+        entriesChecked: 10,
+        headSequence: 10,
+        headHash: 'abc123456789',
+        firstBrokenSequence: null,
+        reason: null,
+      }),
     },
     setStoredApiKey: vi.fn(),
+    clearStoredApiKey: vi.fn(),
   };
 });
 
 describe('Console Auth & Role Gating', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
+    vi.mocked(api.getPublicConfig).mockResolvedValue({
+      liveModeEnabled: false,
+      viewerCanRunReplay: false,
+      aiAssistantEnabled: false,
+      judgeLogin: { enabled: false },
+      policySummary: {},
+    });
   });
 
   it('authenticates user and calls onLoginSuccess with resolved role', async () => {
@@ -58,6 +77,93 @@ describe('Console Auth & Role Gating', () => {
     await waitFor(() => {
       expect(screen.getByText(/Invalid credentials/i)).not.toBeNull();
       expect(onLoginSuccess).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Public Judge Entry Button & Flow', () => {
+    it('displays "Enter as read-only judge" button when judgeLogin.enabled is true', async () => {
+      vi.mocked(api.getPublicConfig).mockResolvedValueOnce({
+        liveModeEnabled: false,
+        viewerCanRunReplay: false,
+        aiAssistantEnabled: false,
+        judgeLogin: {
+          enabled: true,
+          key: 'public-viewer-key-for-judges-32-chars!',
+        },
+        policySummary: {},
+      });
+
+      render(<LoginScreen onLoginSuccess={vi.fn()} />);
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Enter as read-only judge/i })).not.toBeNull();
+        expect(screen.getByText(/^READ-ONLY$/)).not.toBeNull();
+      });
+    });
+
+    it('logs in immediately as viewer when "Enter as read-only judge" is clicked', async () => {
+      const onLoginSuccess = vi.fn();
+      const mockKey = 'public-viewer-key-for-judges-32-chars!';
+
+      vi.mocked(api.getPublicConfig).mockResolvedValueOnce({
+        liveModeEnabled: false,
+        viewerCanRunReplay: false,
+        aiAssistantEnabled: false,
+        judgeLogin: {
+          enabled: true,
+          key: mockKey,
+        },
+        policySummary: {},
+      });
+
+      vi.mocked(api.getMe).mockResolvedValueOnce({ role: 'viewer' });
+
+      render(<LoginScreen onLoginSuccess={onLoginSuccess} />);
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Enter as read-only judge/i })).not.toBeNull();
+      });
+
+      const judgeBtn = screen.getByRole('button', { name: /Enter as read-only judge/i });
+      fireEvent.click(judgeBtn);
+
+      await waitFor(() => {
+        expect(setStoredApiKey).toHaveBeenCalledWith(mockKey);
+        expect(onLoginSuccess).toHaveBeenCalledWith('viewer');
+      });
+    });
+  });
+
+  describe('Shell Sandbox Banner & Start Here Flow', () => {
+    it('renders persistent sandbox demo banner and dismissible "Start here" guide', async () => {
+      render(
+        <Shell
+          role="viewer"
+          activeView="agents"
+          onSelectView={vi.fn()}
+          onLogout={vi.fn()}
+        >
+          <div>Main Content</div>
+        </Shell>
+      );
+
+      // Verify persistent banner
+      expect(screen.getByText(/Sandbox demo\./i)).not.toBeNull();
+      expect(screen.getByText(/No real money moves\./i)).not.toBeNull();
+      expect(screen.getByRole('button', { name: /What's real vs synthetic/i })).not.toBeNull();
+
+      // Verify Start here panel and 3 steps
+      expect(screen.getByText(/Start Here: Evaluating Meridian/i)).not.toBeNull();
+      expect(screen.getByText(/Run the fraud scenario/i)).not.toBeNull();
+      expect(screen.getByText(/See why ledger can't be rewritten/i)).not.toBeNull();
+      expect(screen.getByText(/Open the Trust Report/i)).not.toBeNull();
+
+      // Dismiss the panel
+      const dismissBtn = screen.getByRole('button', { name: /Dismiss/i });
+      fireEvent.click(dismissBtn);
+
+      expect(sessionStorage.getItem('meridian_start_here_dismissed')).toBe('true');
+      expect(screen.queryByText(/Start Here: Evaluating Meridian/i)).toBeNull();
     });
   });
 

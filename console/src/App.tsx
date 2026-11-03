@@ -14,7 +14,7 @@ const TrustReportView = lazy(() =>
 
 export const App: React.FC = () => {
   const [role, setRole] = useState<'admin' | 'viewer' | null>(null);
-  const [activeView, setActiveView] = useState<ViewType>('cases');
+  const [activeView, setActiveView] = useState<ViewType>('agents');
   const [initializing, setInitializing] = useState(true);
 
   useEffect(() => {
