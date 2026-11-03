@@ -27,8 +27,9 @@ export const LedgerAuditView: React.FC = () => {
   const [tamperLoading, setTamperLoading] = useState(false);
   const [tamperVerifyResult, setTamperVerifyResult] = useState<VerifyResult | null>(null);
   const [selectedTamperIndex, setSelectedTamperIndex] = useState<number | null>(null);
-  const [editedPayload, setEditedPayload] = useState<string>('');
   const [editedAmount, setEditedAmount] = useState<string>('');
+  const [tamperedSeq, setTamperedSeq] = useState<number | null>(null);
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3>(1);
 
   const loadEntries = useCallback(async () => {
     try {
@@ -120,12 +121,14 @@ export const LedgerAuditView: React.FC = () => {
         headerName: 'Amount',
         field: 'amount',
         width: 120,
+        headerClass: 'text-right',
+        cellClass: 'tabular-nums text-right',
         cellRenderer: (p: { value: string | number | null; data?: StoredLedgerEntry }) => {
           if (p.value === null || p.value === undefined) return '—';
           const amt = Number(p.value).toFixed(2);
           return (
-            <span className="tabular-nums" style={{ fontWeight: 600 }}>
-              ${amt} {p.data?.currency ?? ''}
+            <span style={{ fontWeight: 600 }}>
+              ${amt} <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>{p.data?.currency ?? ''}</span>
             </span>
           );
         },
@@ -188,10 +191,11 @@ export const LedgerAuditView: React.FC = () => {
       setTamperLoading(true);
       const res = await api.getLedgerEntries({ limit: 20 });
       setTamperEntries(res.entries);
-      // Run browser verifier on pristine entries
-      const result = await verifyLedgerEntries(res.entries as unknown as LocalVerifierEntry[]);
-      setTamperVerifyResult(result);
+      setTamperedSeq(null);
       setSelectedTamperIndex(null);
+      setEditedAmount('');
+      setActiveStep(1);
+      setTamperVerifyResult(null);
     } catch (err) {
       console.error('Failed to load entries for tamper lab:', err);
     } finally {
@@ -205,57 +209,50 @@ export const LedgerAuditView: React.FC = () => {
     }
   }, [activeTab, loadTamperEntries, tamperEntries.length]);
 
-  const runLocalVerification = async (currentChain: StoredLedgerEntry[]) => {
-    const result = await verifyLedgerEntries(currentChain as unknown as LocalVerifierEntry[]);
+  // Step 1: Verify Pristine Chain
+  const handleStep1Verify = async () => {
+    const result = await verifyLedgerEntries(tamperEntries as unknown as LocalVerifierEntry[]);
     setTamperVerifyResult(result);
+    if (result.valid) {
+      setActiveStep(2);
+    }
   };
 
+  // Step 2: Edit amount inline
   const handleSelectTamperRow = (index: number) => {
     setSelectedTamperIndex(index);
     const entry = tamperEntries[index];
-    setEditedPayload(entry.payloadCanonical);
-    setEditedAmount(entry.amount !== null ? String(entry.amount) : '');
+    setEditedAmount(entry.amount !== null ? String(entry.amount) : '100.00');
   };
 
-  const applyLocalTamper = async () => {
-    if (selectedTamperIndex === null) return;
-    const updated = [...tamperEntries];
-    const target = { ...updated[selectedTamperIndex] };
-
-    target.payloadCanonical = editedPayload;
-    try {
-      target.payloadJson = JSON.parse(editedPayload);
-    } catch {
-      // invalid JSON remains as string to trigger JSON mismatch
-      target.payloadJson = editedPayload;
-    }
-
-    if (editedAmount.trim() !== '') {
-      target.amount = editedAmount.trim();
-    }
-
-    updated[selectedTamperIndex] = target;
-    setTamperEntries(updated);
-    await runLocalVerification(updated);
-  };
-
-  const simulateTamperType = async (type: 'amount' | 'payload' | 'sequence') => {
+  const applyLocalAmountEdit = (amountToSet?: string) => {
     if (tamperEntries.length === 0) return;
-    const updated = tamperEntries.map((e) => ({ ...e }));
-    const targetIdx = 0; // tamper first entry
+    const targetIdx = selectedTamperIndex !== null ? selectedTamperIndex : 0;
+    const val = amountToSet !== undefined ? amountToSet : editedAmount.trim();
+    if (!val) return;
 
-    if (type === 'amount') {
-      updated[targetIdx].amount = '99999.00';
-    } else if (type === 'payload') {
-      updated[targetIdx].payloadCanonical = '{"tampered":true}';
-      updated[targetIdx].payloadJson = { tampered: true };
-    } else if (type === 'sequence') {
-      updated[targetIdx].sequenceNum = 999;
-    }
+    const updated = tamperEntries.map((e, idx) => {
+      if (idx === targetIdx) {
+        return {
+          ...e,
+          amount: val,
+        };
+      }
+      return { ...e };
+    });
 
+    const targetSeq = Number(updated[targetIdx].sequenceNum);
     setTamperEntries(updated);
-    handleSelectTamperRow(targetIdx);
-    await runLocalVerification(updated);
+    setTamperedSeq(targetSeq);
+    setSelectedTamperIndex(targetIdx);
+    setTamperVerifyResult(null);
+    setActiveStep(3);
+  };
+
+  // Step 3: Verify Again (Fails)
+  const handleStep3VerifyAgain = async () => {
+    const result = await verifyLedgerEntries(tamperEntries as unknown as LocalVerifierEntry[]);
+    setTamperVerifyResult(result);
   };
 
   return (
@@ -279,7 +276,7 @@ export const LedgerAuditView: React.FC = () => {
           className={`btn ${activeTab === 'tamper' ? 'btn-primary' : 'btn-secondary'}`}
           onClick={() => setActiveTab('tamper')}
         >
-          Tamper Lab (In-Browser Verifier)
+          Tamper Lab (Guided Flow)
         </button>
       </div>
 
@@ -399,92 +396,308 @@ export const LedgerAuditView: React.FC = () => {
           )}
         </>
       ) : (
-        /* --- TAMPER LAB VIEW --- */
+        /* --- GUIDED 3-STEP TAMPER LAB FLOW --- */
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Header & Reset Action */}
           <div
             className="card"
             style={{
-              backgroundColor: 'var(--color-bg-sidebar)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              backgroundColor: 'var(--color-bg-card)',
               border: '1px solid var(--color-border)',
             }}
           >
-            <h3 style={{ fontSize: '0.95rem', fontWeight: 600 }}>
-              Tamper Lab: Interactive Client-Side Chain Verification
-            </h3>
-            <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', marginTop: 4 }}>
-              Entries are loaded into browser memory. Any modification made here is strictly local and is
-              <strong> NEVER transmitted to the server</strong>. Test Meridian&apos;s SHA-256 WebCrypto
-              verification engine against unauthorized alterations.
-            </p>
+            <div>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 600, margin: '0 0 4px 0' }}>
+                Tamper Lab: Interactive Chain Verification Walkthrough
+              </h2>
+              <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: 0 }}>
+                Test Meridian&apos;s SHA-256 WebCrypto verification engine in 30 seconds. Follow the 3 numbered steps below.
+              </p>
+            </div>
+            <button
+              className="btn btn-secondary"
+              onClick={loadTamperEntries}
+              disabled={tamperLoading}
+              title="Discard local memory changes and reload genuine server chain"
+            >
+              {tamperLoading ? 'Loading...' : 'Action: Reset to pristine'}
+            </button>
+          </div>
 
-            <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+          {/* Guided 3-Step Container */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+              gap: 14,
+            }}
+          >
+            {/* Step 1 */}
+            <div
+              className="card"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                border: activeStep === 1 ? '1.5px solid var(--color-accent)' : '1px solid var(--color-border)',
+                backgroundColor: activeStep === 1 ? 'var(--color-accent-light)' : 'var(--color-bg-card)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 24,
+                    height: 24,
+                    borderRadius: 12,
+                    backgroundColor: 'var(--color-accent)',
+                    color: '#fff',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  1
+                </span>
+                <h3 style={{ fontSize: '0.9rem', fontWeight: 600, margin: 0 }}>
+                  Step 1: Verify pristine chain (passes)
+                </h3>
+              </div>
+              <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', margin: 0 }}>
+                Runs client-side WebCrypto SHA-256 verification against the unmodified server chain.
+              </p>
               <button
-                className="btn btn-secondary"
-                onClick={loadTamperEntries}
-                disabled={tamperLoading}
+                className="btn btn-primary"
+                onClick={handleStep1Verify}
+                disabled={tamperEntries.length === 0}
+                style={{ alignSelf: 'flex-start', fontSize: '0.82rem' }}
               >
-                {tamperLoading ? 'Loading...' : 'Reset to Pristine Server Chain'}
+                Verify ledger chain
               </button>
+
+              {tamperVerifyResult?.valid && (
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 4,
+                    backgroundColor: 'var(--color-success-bg)',
+                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    fontSize: '0.78rem',
+                    color: '#10b981',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 3,
+                  }}
+                >
+                  <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span>✓</span> Chain Verified (Passes)
+                  </div>
+                  <div className="font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                    Checked {tamperVerifyResult.entriesChecked} entries. Head: #{tamperVerifyResult.headSequence} ({tamperVerifyResult.headHash?.slice(0, 12)}...)
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Step 2 */}
+            <div
+              className="card"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                border: activeStep === 2 ? '1.5px solid var(--color-accent)' : '1px solid var(--color-border)',
+                backgroundColor: activeStep === 2 ? 'var(--color-accent-light)' : 'var(--color-bg-card)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 24,
+                    height: 24,
+                    borderRadius: 12,
+                    backgroundColor: '#f59e0b',
+                    color: '#000',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  2
+                </span>
+                <h3 style={{ fontSize: '0.9rem', fontWeight: 600, margin: 0 }}>
+                  Step 2: Edit one amount inline below
+                </h3>
+              </div>
+              <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', margin: 0 }}>
+                This is in <strong>local memory only</strong>, the server database is untouched. Select any row below or click the quick simulation button.
+              </p>
+
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => applyLocalAmountEdit('999.00')}
+                  disabled={tamperEntries.length === 0}
+                  style={{ fontSize: '0.8rem' }}
+                >
+                  Quick Tamper Seq #1 ($999.00)
+                </button>
+              </div>
+
+              {tamperedSeq !== null && (
+                <div
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: 4,
+                    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                    border: '1px solid rgba(245, 158, 11, 0.3)',
+                    fontSize: '0.78rem',
+                    color: '#f59e0b',
+                  }}
+                >
+                  Sequence #{tamperedSeq} amount tampered in local memory. Proceed to Step 3.
+                </div>
+              )}
+            </div>
+
+            {/* Step 3 */}
+            <div
+              className="card"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                border: activeStep === 3 ? '1.5px solid #ef4444' : '1px solid var(--color-border)',
+                backgroundColor: activeStep === 3 ? 'rgba(239, 68, 68, 0.08)' : 'var(--color-bg-card)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 24,
+                    height: 24,
+                    borderRadius: 12,
+                    backgroundColor: '#ef4444',
+                    color: '#fff',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  3
+                </span>
+                <h3 style={{ fontSize: '0.9rem', fontWeight: 600, margin: 0 }}>
+                  Step 3: Verify again (fails)
+                </h3>
+              </div>
+              <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', margin: 0 }}>
+                Re-computes SHA-256 hashes. Sequence N row highlights in red with reason code ENTRY_HASH_MISMATCH.
+              </p>
               <button
-                className="btn btn-secondary"
-                onClick={() => simulateTamperType('amount')}
+                className="btn btn-danger"
+                onClick={handleStep3VerifyAgain}
+                disabled={tamperEntries.length === 0}
+                style={{ alignSelf: 'flex-start', fontSize: '0.82rem' }}
               >
-                Inject: Tamper Amount
+                Verify again
               </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => simulateTamperType('payload')}
-              >
-                Inject: Tamper Payload
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => simulateTamperType('sequence')}
-              >
-                Inject: Break Sequence
-              </button>
+
+              {tamperVerifyResult && !tamperVerifyResult.valid && (
+                <div
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 4,
+                    backgroundColor: 'var(--color-danger-bg)',
+                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                    fontSize: '0.78rem',
+                    color: 'var(--color-danger)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ fontWeight: 700 }}>✕ Verification Failed!</div>
+                  <div>Reason Code: <strong>{tamperVerifyResult.reason}</strong></div>
+                  <div>Broken Sequence: <strong>#{tamperVerifyResult.firstBrokenSequence}</strong></div>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Live Verifier Result Banner */}
-          {tamperVerifyResult && (
+          {/* Tamper Detection Banner with Side-by-Side Expected vs Computed Hashes */}
+          {tamperVerifyResult && !tamperVerifyResult.valid && (
             <div
+              className="card"
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '12px 18px',
-                borderRadius: 8,
-                backgroundColor: tamperVerifyResult.valid
-                  ? 'var(--color-success-bg)'
-                  : 'var(--color-danger-bg)',
-                border: `1px solid ${
-                  tamperVerifyResult.valid ? 'rgba(16, 185, 129, 0.4)' : 'rgba(239, 68, 68, 0.4)'
-                }`,
+                backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                border: '1.5px solid #ef4444',
+                padding: '16px 20px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <StatusPill
-                  status={tamperVerifyResult.valid ? 'VALID' : 'BROKEN'}
-                  label={tamperVerifyResult.valid ? 'LOCAL CHAIN VALID' : 'TAMPER DETECTED'}
-                />
-                <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>
-                  {tamperVerifyResult.valid
-                    ? `All ${tamperVerifyResult.entriesChecked} entries verified in browser WebCrypto!`
-                    : `First broken sequence: #${tamperVerifyResult.firstBrokenSequence} | Reason: ${tamperVerifyResult.reason}`}
-                </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+                <StatusPill status="BROKEN" label="ENTRY_HASH_MISMATCH" />
+                <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, color: '#ef4444' }}>
+                  Cryptographic Tamper Detected at Sequence #{tamperVerifyResult.firstBrokenSequence}
+                </h3>
               </div>
+              <p style={{ fontSize: '0.83rem', color: 'var(--color-text-muted)', margin: '0 0 12px 0' }}>
+                Meridian&apos;s WebCrypto verifier recomputed SHA-256 over all fields of Entry #{tamperVerifyResult.firstBrokenSequence}. The computed digest does not match the immutable cryptographic record.
+              </p>
 
-              <span className="font-mono" style={{ fontSize: '0.78rem', color: 'var(--color-text-dim)' }}>
-                Head: #{tamperVerifyResult.headSequence ?? 0}
-              </span>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                  gap: 12,
+                }}
+              >
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    backgroundColor: 'var(--color-bg-sidebar)',
+                    borderRadius: 6,
+                    border: '1px solid var(--color-border)',
+                  }}
+                >
+                  <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-dim)', marginBottom: 4 }}>
+                    EXPECTED HASH (Recorded in Chain)
+                  </div>
+                  <div className="font-mono" style={{ fontSize: '0.8rem', color: '#10b981', wordBreak: 'break-all' }}>
+                    {tamperVerifyResult.expectedHash ?? 'None'}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    backgroundColor: 'var(--color-bg-sidebar)',
+                    borderRadius: 6,
+                    border: '1px solid #ef4444',
+                  }}
+                >
+                  <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#ef4444', marginBottom: 4 }}>
+                    COMPUTED HASH (Recalculated from Modified Row)
+                  </div>
+                  <div className="font-mono" style={{ fontSize: '0.8rem', color: '#ef4444', wordBreak: 'break-all' }}>
+                    {tamperVerifyResult.computedHash ?? 'None'}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
-          {/* Tamper Grid & Editor split */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 16 }}>
-            {/* Table of local entries */}
-            <div className="card" style={{ padding: 0, overflow: 'hidden', maxHeight: 420 }}>
+          {/* Tamper Table & Inline Editor */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16 }}>
+            {/* Table of Entries */}
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
               <div
                 style={{
                   padding: '10px 14px',
@@ -492,27 +705,47 @@ export const LedgerAuditView: React.FC = () => {
                   fontSize: '0.82rem',
                   fontWeight: 600,
                   color: 'var(--color-text-muted)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
                 }}
               >
-                Select an entry below to tamper its contents:
+                <span>Click any row to edit its amount in local memory:</span>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
+                  Total: {tamperEntries.length} entries
+                </span>
               </div>
-              <div style={{ overflowY: 'auto', maxHeight: 370 }}>
+
+              <div style={{ overflowY: 'auto', maxHeight: 380 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
                   <thead>
-                    <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
-                      <th style={{ padding: '6px 10px' }}>Seq</th>
-                      <th style={{ padding: '6px 10px' }}>Action</th>
-                      <th style={{ padding: '6px 10px' }}>Amount</th>
-                      <th style={{ padding: '6px 10px' }}>Status</th>
+                    <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
+                      <th style={{ padding: '8px 12px' }}>Seq</th>
+                      <th style={{ padding: '8px 12px' }}>Action</th>
+                      <th style={{ padding: '8px 12px', textAlign: 'right' }}>Amount</th>
+                      <th style={{ padding: '8px 12px' }}>Hash Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {tamperEntries.map((e, idx) => {
+                      const seqNum = Number(e.sequenceNum);
                       const isBroken =
                         tamperVerifyResult &&
                         !tamperVerifyResult.valid &&
-                        tamperVerifyResult.firstBrokenSequence === Number(e.sequenceNum);
+                        tamperVerifyResult.firstBrokenSequence === seqNum;
+                      const isTamperedRow = tamperedSeq === seqNum;
                       const isSelected = selectedTamperIndex === idx;
+
+                      let rowBg = 'transparent';
+                      let rowBorder = '1px solid var(--color-border-subtle)';
+                      if (isBroken) {
+                        rowBg = 'rgba(239, 68, 68, 0.22)';
+                        rowBorder = '2px solid #ef4444';
+                      } else if (isSelected) {
+                        rowBg = 'var(--color-accent-light)';
+                      } else if (isTamperedRow) {
+                        rowBg = 'rgba(245, 158, 11, 0.12)';
+                      }
 
                       return (
                         <tr
@@ -520,26 +753,38 @@ export const LedgerAuditView: React.FC = () => {
                           onClick={() => handleSelectTamperRow(idx)}
                           style={{
                             cursor: 'pointer',
-                            backgroundColor: isBroken
-                              ? 'rgba(239, 68, 68, 0.2)'
-                              : isSelected
-                              ? 'var(--color-accent-light)'
-                              : 'transparent',
-                            borderBottom: '1px solid var(--color-border-subtle)',
+                            backgroundColor: rowBg,
+                            borderBottom: rowBorder,
+                            transition: 'background-color 0.15s ease',
                           }}
                         >
-                          <td className="tabular-nums" style={{ padding: '6px 10px', fontWeight: 600 }}>
+                          <td className="tabular-nums" style={{ padding: '8px 12px', fontWeight: 600 }}>
                             #{e.sequenceNum}
                           </td>
-                          <td style={{ padding: '6px 10px' }}>{e.actionType}</td>
-                          <td className="tabular-nums" style={{ padding: '6px 10px' }}>
+                          <td style={{ padding: '8px 12px' }}>{e.actionType}</td>
+                          <td className="tabular-nums text-right" style={{ padding: '8px 12px', fontWeight: 600 }}>
                             {e.amount !== null ? `$${Number(e.amount).toFixed(2)}` : '—'}
                           </td>
-                          <td style={{ padding: '6px 10px' }}>
+                          <td style={{ padding: '8px 12px' }}>
                             {isBroken ? (
-                              <StatusPill status="BROKEN" label="BROKEN" />
+                              <StatusPill status="BROKEN" label="ENTRY_HASH_MISMATCH" />
+                            ) : isTamperedRow ? (
+                              <span
+                                style={{
+                                  fontSize: '0.72rem',
+                                  fontWeight: 600,
+                                  color: '#f59e0b',
+                                  backgroundColor: 'rgba(245, 158, 11, 0.15)',
+                                  padding: '2px 6px',
+                                  borderRadius: 3,
+                                }}
+                              >
+                                EDITED (UNVERIFIED)
+                              </span>
                             ) : (
-                              <span style={{ color: 'var(--color-text-dim)' }}>OK</span>
+                              <span style={{ color: 'var(--color-text-dim)', fontSize: '0.78rem' }}>
+                                Pristine
+                              </span>
                             )}
                           </td>
                         </tr>
@@ -550,49 +795,49 @@ export const LedgerAuditView: React.FC = () => {
               </div>
             </div>
 
-            {/* Local Edit Box */}
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <h4 style={{ fontSize: '0.9rem', fontWeight: 600 }}>
+            {/* Inline Amount Editor */}
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <h4 style={{ fontSize: '0.9rem', fontWeight: 600, margin: 0 }}>
                 {selectedTamperIndex !== null
                   ? `Edit Sequence #${tamperEntries[selectedTamperIndex]?.sequenceNum} (Local Memory Only)`
-                  : 'Select an entry to edit locally'}
+                  : 'Inline Amount Editor (Local Memory)'}
               </h4>
+              <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', margin: 0 }}>
+                Changes made here exist only in browser RAM. No HTTP requests are sent to the backend.
+              </p>
 
-              {selectedTamperIndex !== null ? (
-                <>
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="tamper-amount">
-                      Amount Cell:
-                    </label>
-                    <input
-                      id="tamper-amount"
-                      type="text"
-                      className="form-input"
-                      value={editedAmount}
-                      onChange={(e) => setEditedAmount(e.target.value)}
-                    />
+              <div className="form-group">
+                <label className="form-label" htmlFor="inline-amount-input">
+                  Amount ($):
+                </label>
+                <input
+                  id="inline-amount-input"
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. 999.00"
+                  value={editedAmount}
+                  onChange={(e) => setEditedAmount(e.target.value)}
+                  disabled={tamperEntries.length === 0}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => applyLocalAmountEdit()}
+                  disabled={!editedAmount || tamperEntries.length === 0}
+                  style={{ fontSize: '0.8rem' }}
+                >
+                  Set Local Amount
+                </button>
+              </div>
+
+              {selectedTamperIndex !== null && (
+                <div style={{ fontSize: '0.76rem', color: 'var(--color-text-dim)', marginTop: 8 }}>
+                  <div>Action: {tamperEntries[selectedTamperIndex]?.actionType}</div>
+                  <div className="font-mono" style={{ marginTop: 4 }}>
+                    Current Hash: {tamperEntries[selectedTamperIndex]?.currentHash.slice(0, 16)}...
                   </div>
-
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="tamper-payload">
-                      Payload Canonical JSON:
-                    </label>
-                    <textarea
-                      id="tamper-payload"
-                      className="form-textarea"
-                      rows={6}
-                      value={editedPayload}
-                      onChange={(e) => setEditedPayload(e.target.value)}
-                    />
-                  </div>
-
-                  <button className="btn btn-primary" onClick={applyLocalTamper}>
-                    Apply Local Modification & Re-Verify
-                  </button>
-                </>
-              ) : (
-                <div style={{ color: 'var(--color-text-dim)', fontSize: '0.85rem' }}>
-                  Click any row in the table to modify its amount or payload in memory.
                 </div>
               )}
             </div>

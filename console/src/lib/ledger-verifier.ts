@@ -177,6 +177,8 @@ export interface VerifyResult {
   headHash: string | null;
   firstBrokenSequence: number | null;
   reason: string | null;
+  expectedHash?: string | null;
+  computedHash?: string | null;
 }
 
 export async function verifyLedgerEntries(entries: StoredLedgerEntry[]): Promise<VerifyResult> {
@@ -231,6 +233,8 @@ export async function verifyLedgerEntries(entries: StoredLedgerEntry[]): Promise
           headHash: null,
           firstBrokenSequence: seq,
           reason: 'PREVIOUS_HASH_MISMATCH',
+          expectedHash: GENESIS_HASH,
+          computedHash: entry.previousHash,
         };
       }
     } else {
@@ -266,6 +270,8 @@ export async function verifyLedgerEntries(entries: StoredLedgerEntry[]): Promise
         headHash: previousEntry?.currentHash ?? null,
         firstBrokenSequence: seq,
         reason: 'PAYLOAD_HASH_MISMATCH',
+        expectedHash: entry.payloadHash,
+        computedHash: computedPayloadHash,
       };
     }
 
@@ -347,6 +353,8 @@ export async function verifyLedgerEntries(entries: StoredLedgerEntry[]): Promise
         headHash: previousEntry?.currentHash ?? null,
         firstBrokenSequence: seq,
         reason: 'ENTRY_HASH_MISMATCH',
+        expectedHash: entry.currentHash,
+        computedHash: expectedHash,
       };
     }
 
