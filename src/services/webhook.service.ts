@@ -341,7 +341,7 @@ export async function reconcileLaggingCasesOnce(
   let reconciledCount = 0;
 
   for (const caseRow of laggingCases) {
-    if (!caseRow.draftInvoiceId) continue;
+    if (!caseRow.draftInvoiceId || caseRow.draftInvoiceId.includes('DEMO')) continue;
 
     try {
       const invoice = await client.getInvoice(caseRow.draftInvoiceId);
