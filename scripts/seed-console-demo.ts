@@ -97,14 +97,14 @@ async function main() {
 
   const caseSpecs: SeedCaseSpec[] = [];
 
-  // 8 CLEARED cases
+  // 8 CLEARED cases (amounts within $100.00 default cap)
   for (let i = 1; i <= 8; i++) {
     caseSpecs.push({
       idempotencyKey: `console-demo-cleared-${i}`,
       agentId: 'agent-autonomous',
       autonomyLevel: 'L2_BOUNDED',
       recipientEmail: i % 2 === 0 ? 'acme-corp@example.com' : 'stark-industries@example.com',
-      amount: (150 + i * 25).toFixed(2),
+      amount: (25 + i * 8).toFixed(2),
       currency: 'USD',
       intentSummary: `Monthly retainer and support pack #${i}`,
       targetStatus: 'CLEARED',
@@ -133,7 +133,7 @@ async function main() {
     });
   }
 
-  // 6 VETOED cases (blocked counterparty or per-invoice cap breach > $100.00)
+  // 6 VETOED cases (blocked counterparty or per-invoice cap breach > $100.00, including $4,800 BEC fraud invoice)
   for (let i = 1; i <= 6; i++) {
     const isBlocked = i <= 3;
     caseSpecs.push({
@@ -141,9 +141,9 @@ async function main() {
       agentId: 'agent-autonomous',
       autonomyLevel: 'L2_BOUNDED',
       recipientEmail: isBlocked ? 'cyberdyne-systems@example.com' : 'hooli-cloud@example.com',
-      amount: isBlocked ? '450.00' : (5500 + i * 500).toFixed(2),
+      amount: isBlocked ? '45.00' : i === 4 ? '4800.00' : (5000 + i * 500).toFixed(2),
       currency: 'USD',
-      intentSummary: `Hardware procurement bulk order #${i}`,
+      intentSummary: i === 4 ? 'Annual SLA Support (BEC Look-alike)' : `Hardware procurement bulk order #${i}`,
       targetStatus: 'VETOED',
       daysAgo: i + 3,
     });
@@ -156,7 +156,7 @@ async function main() {
       agentId: 'agent-observer',
       autonomyLevel: 'L0_OBSERVE',
       recipientEmail: 'acme-corp@example.com',
-      amount: (200 + i * 50).toFixed(2),
+      amount: (20 + i * 15).toFixed(2),
       currency: 'USD',
       intentSummary: `Telemetry audit invoice #${i}`,
       targetStatus: 'OBSERVED',
@@ -164,14 +164,20 @@ async function main() {
     });
   }
 
-  // 6 EXECUTED cases (synthetic PayPal)
+  // 6 EXECUTED cases (open receivables across counterparties, amounts <= $100.00)
   for (let i = 1; i <= 6; i++) {
+    const recipient = i <= 3
+      ? 'stark-industries@example.com'
+      : i <= 5
+      ? 'acme-corp@example.com'
+      : 'umbrella-pharma@example.com';
+    const amount = (45 + i * 8).toFixed(2);
     caseSpecs.push({
       idempotencyKey: `console-demo-executed-${i}`,
       agentId: 'agent-autonomous',
       autonomyLevel: 'L2_BOUNDED',
-      recipientEmail: 'stark-industries@example.com',
-      amount: (300 + i * 40).toFixed(2),
+      recipientEmail: recipient,
+      amount,
       currency: 'USD',
       intentSummary: `Cloud infrastructure monthly billing #${i}`,
       targetStatus: 'EXECUTED',
@@ -186,7 +192,7 @@ async function main() {
       agentId: 'agent-autonomous',
       autonomyLevel: 'L2_BOUNDED',
       recipientEmail: 'wayne-enterprises@example.com',
-      amount: (400 + i * 50).toFixed(2),
+      amount: (30 + i * 10).toFixed(2),
       currency: 'USD',
       intentSummary: `Consulting services sprint delivery #${i}`,
       targetStatus: 'SETTLED',
@@ -194,9 +200,10 @@ async function main() {
     });
   }
 
-  console.log(`Prepared ${caseSpecs.length} case specifications. Inserting...`);
+  console.log(`Prepared ${caseSpecs.length} case specifications. Inserting/updating...`);
 
   let countCreated = 0;
+  let countUpdated = 0;
   let countSkipped = 0;
 
   for (const spec of caseSpecs) {
@@ -210,6 +217,26 @@ async function main() {
     });
 
     if (existing) {
+      if (
+        (spec.targetStatus === 'EXECUTED' && existing.status !== 'EXECUTED') ||
+        (spec.targetStatus === 'SETTLED' && existing.status !== 'SETTLED') ||
+        (spec.targetStatus === 'CLEARED' && existing.status !== 'CLEARED')
+      ) {
+        const synthInvId = `SYNTH-INV-${spec.idempotencyKey}`;
+        await prisma.clearinghouseCase.update({
+          where: { id: existing.id },
+          data: {
+            status: spec.targetStatus,
+            requestedAmount: spec.amount,
+            recipientEmail: spec.recipientEmail,
+            draftInvoiceId: synthInvId,
+            paypalInvoiceNumber: synthInvId,
+            policyDecision: { synthetic: true, outcome: spec.targetStatus, reasons: [] },
+          },
+        });
+        countUpdated++;
+        continue;
+      }
       countSkipped++;
       continue;
     }
@@ -339,7 +366,7 @@ async function main() {
     countCreated++;
   }
 
-  console.log(`Seed complete! Created: ${countCreated}, Skipped (already existed): ${countSkipped}`);
+  console.log(`Seed complete! Created: ${countCreated}, Updated: ${countUpdated}, Skipped: ${countSkipped}`);
   console.log(`Total demo cases ready for Meridian Trust Console.`);
 }
 

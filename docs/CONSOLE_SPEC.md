@@ -94,9 +94,9 @@ Built with React 19, Vite, and AG Grid Community Quartz Theme.
    - **Trust Auditor Agent & AI Assistant**:
      - Integrated directly into AG Studio's AI Assistant panel via `AgLlmAdapter`.
      - Uses four custom read-only audit tools:
-       - `explain_case`: Retrieves full case details and policy decision trace. All external/untrusted text fields are quarantined in an `{ untrusted_text: "..." }` envelope with safety notices.
-       - `verify_ledger`: Dispatches cryptographic SHA-256 hash-chain verification of the audit ledger and returns head sequence and status.
-       - `list_open_receivables`: Queries open receivables grouped by counterparty and aging.
+       - `explain_case`: Retrieves full case details and policy decision trace. Accepts a caseId UUID (e.g. `123e4567-...`), exact amount search (e.g. "4800" or 4800.00), or recipient email search term (e.g. "initech"). Never guesses: returns explicit `not found` or `ambiguous query` errors when zero or multiple cases match. All external/untrusted text fields are quarantined in an `{ untrusted_text: "..." }` envelope with safety notices.
+       - `verify_ledger`: Dispatches cryptographic SHA-256 hash-chain verification of the audit ledger and returns head sequence and status. Accepts empty or parameterless arguments safely.
+       - `list_open_receivables`: Queries open receivables grouped by counterparty, overdue aging buckets (`0-7 days`, `8-30 days`, `31+ days`), dispute status, and synthetic badges. Safely ignores junk arguments (such as `{"":{}}`) sent by LLM function-calling adapters and matches the Receivables page dataset.
        - `draft_nudge`: Drafts follow-up payment reminders marked strictly with status `"draft, never sent"`. Zero dispatch capability.
      - Backed by `readOnlyApiClient`: Non-GET HTTP calls throw `ReadOnlyViolationError` immediately at the client layer.
    - **State Persistence & Controls**:

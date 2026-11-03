@@ -329,4 +329,138 @@ describe('AI Proxy Integration Tests (POST /api/ai/v1/chat/completions)', () => 
       expect(res.text).toContain('[DONE]');
     });
   });
+
+  describe('7. Tool Calling Support & Preservation of tool_calls and tool_call_id', () => {
+    it('preserves multi-turn tool_calls and tool_call_id in upstream request payload', async () => {
+      let capturedBody: Record<string, unknown> = {};
+
+      const mockPool = mockAgent.get(upstreamOrigin);
+      mockPool
+        .intercept({ path: upstreamPath, method: 'POST' })
+        .reply((options) => {
+          capturedBody = JSON.parse(options.body as string);
+          return {
+            statusCode: 200,
+            data: {
+              id: 'chatcmpl-test-tool-turn',
+              choices: [
+                {
+                  message: {
+                    role: 'assistant',
+                    content: 'The $4,800 invoice was vetoed because AMOUNT_WITHIN_CAP exceeded $100.00.',
+                  },
+                },
+              ],
+            },
+          };
+        });
+
+      const toolCallPayload = {
+        messages: [
+          { role: 'user', content: 'Why was the $4,800 invoice vetoed?' },
+          {
+            role: 'assistant',
+            content: '',
+            tool_calls: [
+              {
+                id: 'call_explain_4800',
+                type: 'function',
+                function: {
+                  name: 'explain_case',
+                  arguments: '{"caseId":"4800"}',
+                },
+              },
+            ],
+          },
+          {
+            role: 'tool',
+            tool_call_id: 'call_explain_4800',
+            content: JSON.stringify({
+              caseId: '123e4567-e89b-12d3-a456-426614174000',
+              status: 'VETOED',
+              reasons: 'AMOUNT_WITHIN_CAP',
+            }),
+          },
+        ],
+        tools: [
+          {
+            type: 'function',
+            function: {
+              name: 'explain_case',
+              description: 'Explains case',
+              parameters: { type: 'object' },
+            },
+          },
+        ],
+      };
+
+      const res = await request(app)
+        .post('/api/ai/v1/chat/completions')
+        .set('Authorization', `Bearer ${adminKey}`)
+        .send(toolCallPayload);
+
+      expect(res.status).toBe(200);
+
+      const capturedMessages = capturedBody.messages as Array<Record<string, unknown>>;
+      expect(capturedMessages).toHaveLength(3);
+
+      // Verify tool_calls preserved on assistant turn
+      expect(capturedMessages[1].tool_calls).toEqual([
+        {
+          id: 'call_explain_4800',
+          type: 'function',
+          function: {
+            name: 'explain_case',
+            arguments: '{"caseId":"4800"}',
+          },
+        },
+      ]);
+
+      // Verify tool_call_id preserved on tool turn
+      expect(capturedMessages[2].tool_call_id).toBe('call_explain_4800');
+      expect(capturedMessages[2].role).toBe('tool');
+
+      // Verify tools array preserved
+      expect(capturedBody.tools).toHaveLength(1);
+    });
+
+    it('preserves tool_calls in upstream response back to client', async () => {
+      const mockPool = mockAgent.get(upstreamOrigin);
+      mockPool
+        .intercept({ path: upstreamPath, method: 'POST' })
+        .reply(200, {
+          id: 'chatcmpl-test-tool-resp',
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: null,
+                tool_calls: [
+                  {
+                    id: 'call_verify_ledger_1',
+                    type: 'function',
+                    function: {
+                      name: 'verify_ledger',
+                      arguments: '{}',
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+
+      const res = await request(app)
+        .post('/api/ai/v1/chat/completions')
+        .set('Authorization', `Bearer ${adminKey}`)
+        .send({
+          messages: [{ role: 'user', content: 'Is the ledger intact?' }],
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.choices[0].message.tool_calls).toBeDefined();
+      expect(res.body.choices[0].message.tool_calls[0].id).toBe('call_verify_ledger_1');
+      expect(res.body.choices[0].message.tool_calls[0].function.name).toBe('verify_ledger');
+    });
+  });
 });
