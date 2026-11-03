@@ -222,104 +222,71 @@ The client enforces strict free-tier hygiene: concurrency mutex = 1, request spa
 
 ---
 
-## Meridian Trust Console (Task 5A)
+## Meridian Trust Console & AG Studio (Task 5A, 5B, 5C)
 
-The **Meridian Trust Console** is a ledger-grade, fintech UI built with React 19, TypeScript, and AG Grid Community Quartz Theme.
+The **Meridian Trust Console** is a ledger-grade, fintech UI built with React 19, TypeScript, and AG Grid Community Quartz Theme, embedding **AG Studio v3.0** for real-time clearinghouse analytics.
 
-### Quick Start
-1. **Seed demo data (~40 cases across all statuses)**:
+### Quick Start (Judges & Operators)
+
+1. **Seed demo data (~40 cases across all statuses and counterparty receivables)**:
    ```bash
    npm run seed:console-demo
    ```
-2. **Build and start production server**:
+
+2. **Build and start production server with Public Judge Login enabled**:
    ```bash
    npm run build
-   npm start
+   PUBLIC_JUDGE_LOGIN="true" npm start
    ```
    Navigate to `http://localhost:3000/console`.
 
-3. **Or run Vite in hot-reloading dev mode**:
-   ```bash
-   # In terminal 1: run Meridian backend
-   npm run dev
+3. **Instant One-Click Judge Login**:
+   - On the login screen, click **"Enter as read-only judge"** (no password or manual key input required).
+   - This authenticates with `VIEWER_API_KEY` in read-only mode.
+   - Or sign in manually with `ADMIN_API_KEY` for full read-write administrative controls.
 
-   # In terminal 2: run console dev server
-   npm run console:dev
-   ```
-   Open `http://localhost:5173/console/`.
+4. **Follow the "Start Here" Guide**:
+   - **Step 1 (Agent Lab)**: Click *Run Replay* on the *Invoice Fraud (BEC)* scenario card. Watch the untrusted $4,800 phishing proposal get instantly VETOED by the hard per-invoice cap ($100.00).
+   - **Step 2 (Ledger & Tamper Lab)**: Verify the pristine SHA-256 chain (Pass). Click to modify an amount cell in local memory. Verify again to see the cryptographic verifier catch the tamper at that exact sequence number (`ENTRY_HASH_MISMATCH`). Reset to restore pristine server state.
+   - **Step 3 (Trust Report & Auditor)**: Open the Trust Report, switch between Overview, Policy in Action, and Receivables dashboards, or ask the AI Trust Auditor: *"Who owes us money and how overdue?"*.
 
-4. **Run Smoke Test**:
-   ```bash
-   npm run smoke:test
-   ```
+---
 
-### Roles & Authentication
-Sign in using your environment keys:
-- **`ADMIN_API_KEY`**: Full administrative access to approve/reject escalated cases, modify counterparty limits, update agent autonomy levels, and trigger live agent runs.
-- **`VIEWER_API_KEY`**: Read-only operator access. Mutating actions return 403 `READ_ONLY_ROLE`. Viewers can execute replay scenario evaluations when `VIEWER_CAN_RUN_REPLAY=true` is enabled, capped by `VIEWER_REPLAY_RUNS_PER_HOUR`.
+### Roles & Security Model
+- **`admin` (`ADMIN_API_KEY`)**: Full administrative access to approve/reject escalated cases, edit counterparty limits, toggle agent autonomy levels, and trigger live agent runs.
+- **`viewer` (`VIEWER_API_KEY`)**: Read-only operator access. Every mutating HTTP call (`POST`, `PUT`, `PATCH`, `DELETE`) returns HTTP 403 `READ_ONLY_ROLE`. Viewers can execute replay evaluations when `VIEWER_CAN_RUN_REPLAY=true` is enabled, capped by `VIEWER_REPLAY_RUNS_PER_HOUR`.
+- **Public Judge Mode (`PUBLIC_JUDGE_LOGIN=true`)**: Exposes the viewer key via `GET /api/config/public` to power the one-click judge login button. Server startup refuses to boot in production if the viewer key has mutation permissions.
+- **Defensive Invariant Quarantine**: The Trust Auditor agent operates with structural read-only guarantees via `ReadOnlyApiClient` and wraps untrusted invoice descriptions in `{ untrusted_text: "..." }` quarantine envelopes.
 
-### Views
-- **Case Queue**: AG Grid table with column filters, "Needs Review" quick filter, admin Approve/Reject modals, policy evaluation trace tables, config snapshots, and case-specific ledger chains.
-- **Ledger Audit & Tamper Lab**: Complete audit ledger with hash verification. The **Tamper Lab** loads entries into browser memory, allowing operators to test client-side WebCrypto SHA-256 verification and tamper detection without mutating server data.
+---
+
+### Views & Capabilities
+- **Agent Lab (Default Landing)**: Replay all 7 scenarios with split-screen visibility into untrusted agent proposals vs Meridian clearinghouse decisions.
+- **Case Queue**: AG Grid table with column filters, "Needs Review" quick filter, admin Approve/Reject dialogs, policy trace tables, config snapshots, and case-specific ledger chains.
+- **Ledger & Tamper Lab**: Complete audit ledger with hash verification. The **Tamper Lab** provides a 3-step guided flow: (1) Verify pristine chain, (2) Edit one amount in browser memory, (3) Verify again to inspect the SHA-256 diff banner and broken sequence alerts.
+- **Trust Report (AG Studio v3.0)**:
+  - Defaults to clean `view` mode with a "Customize" toggle for `edit` mode.
+  - Three pre-built dashboard views: **Overview**, **Policy in Action** (featuring the custom *Policy Veto Funnel* and *Rule Failure Heatmap*), and **Receivables** (featuring the custom *Who Owes What* aging matrix).
+  - Embedded **Trust Auditor AI Assistant** with one-click starter prompts.
 - **Counterparties & Agents**: Directory with in-grid status and limit editing for admins.
-- **Agent Lab**: Side-by-side comparison of autonomous agent proposals against Meridian policy decisions, with replay execution and cooldown rate-limit indicators.
-- **Policy**: Frozen policy rules, thresholds ($100.00 per-invoice cap, 7-day velocity, 60s cooldown, 0.70 confidence), and SHA-256 policy digest.
-- **Trust Report**: Full operational and compliance analytics powered by **AG Studio v3.0**, with custom widgets and an embedded Trust Auditor AI agent.
+- **Policy**: Frozen policy rules, thresholds ($100.00 cap, 7-day velocity, 60s cooldown, 0.70 confidence), and SHA-256 policy digest.
 
 ---
 
-## Meridian Trust Report & AG Studio Analytics (Task 5B)
+### Visual Evidence & Screenshots
 
-The **Meridian Trust Report** embeds **AG Studio v3.0** (`ag-studio: 3.0.0`, `ag-studio-react: 3.0.0`, `ag-grid-enterprise: 36.2.0`, `ag-charts-enterprise: 14.2.0`) to provide real-time, interactive clearinghouse analytics.
+Comprehensive UI screenshots captured in both **1440x900** and **1920x1080** across **Dark** and **Light** modes:
 
-### Multi-Page Dashboard
-- **1. Overview**: Operational metrics, settled volume ($), settlement status donut charts, agent autonomy distribution column charts, and cursor-paged summary case grids.
-- **2. Policy in Action**: In-depth rule enforcement telemetry featuring the **Policy Veto Funnel** and **Rule Failure Heatmap** alongside the detailed rule evaluation results grid.
-- **3. Receivables**: Financial exposure and aging analysis featuring the **Who Owes What** widget with color-coded aging buckets (`0-7d Current`, `8-30d Aging`, `31d+ Critical`), active dispute flags (`DISPUTE`), and synthetic invoice tags (`[SYNTHETIC]`).
-
-### Custom Widgets
-1. **`veto-funnel`**: 3-stage visual pipeline tracking cases from submission through hard invariant checks to final disposition (Cleared, Escalated, Vetoed) with conversion ratios.
-2. **`who-owes-what`**: Grouped counterparty receivables showing outstanding balance, invoice counts, oldest age, and dispute/synthetic indicators. Rendered safely as pure text.
-3. **`rule-heatmap`**: 2D rule failure frequency matrix across rolling calendar days.
-
-### Trust Auditor Agent & AI Assistant
-- Integrated into AG Studio's AI Assistant panel via `AgLlmAdapter`.
-- Powered by an OpenAI-compatible backend AI proxy (`POST /api/ai/v1/chat/completions`) connecting upstream to Groq (`openai/gpt-oss-120b`).
-- Equipped with 4 read-only audit tools:
-  - `explain_case`: Full case and rule evaluation traces. Untrusted text is strictly quarantined in `{ untrusted_text: "..." }`.
-  - `verify_ledger`: Cryptographic SHA-256 hash-chain verification of ledger entries.
-  - `list_open_receivables`: Outstanding receivables grouped by counterparty.
-  - `draft_nudge`: Safe collection reminder drafting (tagged `"status": "draft, never sent"` with zero dispatch capability).
-- Enforces client-side read-only guarantees via `readOnlyApiClient` (non-GET HTTP methods throw `ReadOnlyViolationError`).
-
----
-
-## Security Model
-
-Meridian implements defense-in-depth across four architectural pillars:
-
-### 1. Untrusted Agent Boundary Isolation
-- Autonomous agents have **zero access** to payment credentials, tokens, or live rails.
-- Model proposals are treated as untrusted user submissions.
-- Prompt injections and social engineering attempts in invoices or work logs cannot alter execution; all policy checks execute in deterministic TypeScript code outside the model context.
-- Transport aliasing (`+<shortRunId>`) in test scenarios ensures clean, repeatable runs without velocity collisions.
-
-### 2. Deterministic Server-Authoritative Policy Engine
-- Policy parameters are frozen at startup with an immutable SHA-256 digest.
-- Invariants (hard caps, line item math, blocked counterparties, active disputes) are strictly evaluated before any case clearance.
-- Escalated case approvals re-evaluate hard invariants against live database state, ensuring human reviewers cannot accidentally bypass safety limits.
-- Every state transition is recorded in an immutable, append-only, SHA-256 hash-chained ledger backed by database triggers.
-
-### 3. Read-Only Trust Auditor & Untrusted Text Quarantine
-- The Trust Auditor agent operates with structural read-only guarantees: `ReadOnlyApiClient` throws immediately on non-GET calls.
-- The agent has zero mutation tools; collection drafts are isolated drafts that cannot trigger transmissions.
-- External case text is quarantined in `{ untrusted_text: "..." }` wrappers to prevent prompt injection from affecting auditor logic.
-
-### 4. Role Keys, CSP, & Production Hygiene
-- Constant-time API key verification (`crypto.timingSafeEqual`) prevents timing side-channel attacks.
-- Keys are kept in browser `sessionStorage` only (never written to `localStorage`).
-- Strict Content Security Policy (CSP) prohibits inline scripts (`'unsafe-inline'` disallowed for scripts).
-- Startup secret guard refuses to boot in production if default/placeholder keys are detected.
+| View | Dark Theme (1440x900) | Light Theme (1440x900) | Dark Theme (1920x1080) | Light Theme (1920x1080) |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Landing & "Start Here"** | [View](docs/screenshots/1440x900/01-landing-start-here-dark.png) | [View](docs/screenshots/1440x900/01-landing-start-here-light.png) | [View](docs/screenshots/1920x1080/01-landing-start-here-dark.png) | [View](docs/screenshots/1920x1080/01-landing-start-here-light.png) |
+| **2. Agent Lab (BEC Fraud Veto)** | [View](docs/screenshots/1440x900/02-agent-lab-fraud-dark.png) | [View](docs/screenshots/1440x900/02-agent-lab-fraud-light.png) | [View](docs/screenshots/1920x1080/02-agent-lab-fraud-dark.png) | [View](docs/screenshots/1920x1080/02-agent-lab-fraud-light.png) |
+| **3. Case Queue (Presets & Badges)** | [View](docs/screenshots/1440x900/03-case-queue-dark.png) | [View](docs/screenshots/1440x900/03-case-queue-light.png) | [View](docs/screenshots/1920x1080/03-case-queue-dark.png) | [View](docs/screenshots/1920x1080/03-case-queue-light.png) |
+| **4. Tamper Lab (Step 3 Broken Chain)** | [View](docs/screenshots/1440x900/04-tamper-lab-step3-dark.png) | [View](docs/screenshots/1440x900/04-tamper-lab-step3-light.png) | [View](docs/screenshots/1920x1080/04-tamper-lab-step3-dark.png) | [View](docs/screenshots/1920x1080/04-tamper-lab-step3-light.png) |
+| **5. Trust Report Overview** | [View](docs/screenshots/1440x900/05-trust-report-overview-dark.png) | [View](docs/screenshots/1440x900/05-trust-report-overview-light.png) | [View](docs/screenshots/1920x1080/05-trust-report-overview-dark.png) | [View](docs/screenshots/1920x1080/05-trust-report-overview-light.png) |
+| **6. Trust Report Policy in Action** | [View](docs/screenshots/1440x900/06-trust-report-policy-dark.png) | [View](docs/screenshots/1440x900/06-trust-report-policy-light.png) | [View](docs/screenshots/1920x1080/06-trust-report-policy-dark.png) | [View](docs/screenshots/1920x1080/06-trust-report-policy-light.png) |
+| **7. Trust Report Receivables** | [View](docs/screenshots/1440x900/07-trust-report-receivables-dark.png) | [View](docs/screenshots/1440x900/07-trust-report-receivables-light.png) | [View](docs/screenshots/1920x1080/07-trust-report-receivables-dark.png) | [View](docs/screenshots/1920x1080/07-trust-report-receivables-light.png) |
+| **8. Trust Auditor AI Assistant** | [View](docs/screenshots/1440x900/08-trust-auditor-dark.png) | [View](docs/screenshots/1440x900/08-trust-auditor-light.png) | [View](docs/screenshots/1920x1080/08-trust-auditor-dark.png) | [View](docs/screenshots/1920x1080/08-trust-auditor-light.png) |
 
 ---
 
