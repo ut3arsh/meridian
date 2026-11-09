@@ -79,7 +79,7 @@ export function createApp(): Express {
   app.use('/api/ai/v1', aiProxyRouter);
 
   // Fallthrough 404 handler for undefined /api routes (asserts no /api/dev exists)
-  app.all('/api/*', (_req: Request, res: Response) => {
+  app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({
       error: {
         code: 'NOT_FOUND',

@@ -6,7 +6,7 @@
  */
 
 import { env } from '../src/config/env.js';
-import { PayPalClient } from '../src/paypal/paypal-client.js';
+import { PaypalClient } from '../src/paypal/paypal-client.js';
 
 interface WebhookItem {
   id: string;
@@ -45,7 +45,7 @@ async function main() {
   console.log(`Connecting to PayPal Sandbox: ${paypalBaseUrl}`);
   console.log(`Target webhook URL: ${targetWebhookUrl}`);
 
-  const paypalClient = new PayPalClient({
+  const paypalClient = new PaypalClient({
     clientId: env.PAYPAL_CLIENT_ID,
     clientSecret: env.PAYPAL_CLIENT_SECRET,
     baseUrl: paypalBaseUrl,

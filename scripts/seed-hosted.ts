@@ -394,23 +394,17 @@ async function main() {
       amount: spec.amount,
       currency: spec.currency,
       intentSummary: `[SYNTHETIC] ${spec.intentSummary}`,
+      confidence: '0.95',
       lineItems: [
         {
-          description: `Synthetic line item for ${spec.intentSummary}`,
+          name: `Synthetic line item for ${spec.intentSummary}`,
           quantity: 1,
-          unitPrice: spec.amount,
+          unitAmount: spec.amount,
         },
       ],
-      proposedRequestJson: {
-        synthetic: true,
-        source: 'HOSTED_DEMO_SEED',
-        seededAt: new Date().toISOString(),
-      },
-      confidenceScore: '0.95',
-      riskTier: 'LOW',
     };
 
-    const created = await createCase(spec.idempotencyKey, reqData, mockAgent);
+    const created = await createCase(mockAgent, reqData, spec.idempotencyKey);
     const caseId = created.case.id;
 
     const pastDate = new Date(Date.now() - spec.daysAgo * 24 * 60 * 60 * 1000);
