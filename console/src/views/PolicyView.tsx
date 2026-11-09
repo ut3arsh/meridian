@@ -2,6 +2,14 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../lib/api-client.js';
 import { StatusPill } from '../components/StatusPill.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
+import { getRuleMeta } from '../lib/rule-labels.js';
+
+interface TrustSummaryResponse {
+  countsByStatus?: Record<string, number>;
+  ruleFailureCounts?: Record<string, number>;
+  settledCount?: number;
+  avgTimeToSettleSeconds?: number | null;
+}
 
 interface PolicyResponse {
   policyVersion: string;
@@ -17,8 +25,28 @@ interface PolicyResponse {
   };
 }
 
+function getRuleHitCount(ruleId: string, counts?: Record<string, number>): number {
+  if (!counts) return 0;
+  if (typeof counts[ruleId] === 'number') return counts[ruleId];
+  // Check common aliases
+  if (ruleId === 'AMOUNT_WITHIN_CAP' && typeof counts['POLICY_INVOICE_CAP'] === 'number') {
+    return counts['POLICY_INVOICE_CAP'];
+  }
+  if (ruleId === 'AMOUNT_WITHIN_COUNTERPARTY_LIMIT' && typeof counts['COUNTERPARTY_LIMIT'] === 'number') {
+    return counts['COUNTERPARTY_LIMIT'];
+  }
+  if (ruleId === 'NO_ACTIVE_DISPUTE' && typeof counts['ACTIVE_DISPUTE'] === 'number') {
+    return counts['ACTIVE_DISPUTE'];
+  }
+  if (ruleId === 'CURRENCY_ALLOWED' && typeof counts['ALLOWED_CURRENCY'] === 'number') {
+    return counts['ALLOWED_CURRENCY'];
+  }
+  return 0;
+}
+
 export const PolicyView: React.FC = () => {
   const [policyData, setPolicyData] = useState<PolicyResponse | null>(null);
+  const [trustSummary, setTrustSummary] = useState<TrustSummaryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,8 +54,15 @@ export const PolicyView: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await api.getPolicy();
+      const [res, summary] = await Promise.all([
+        api.getPolicy(),
+        api.getTrustSummary().catch((e) => {
+          console.warn('[PolicyView] Could not load trust summary hit counts:', e);
+          return null;
+        }),
+      ]);
       setPolicyData(res as PolicyResponse);
+      setTrustSummary(summary as TrustSummaryResponse | null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load policy');
     } finally {
@@ -107,7 +142,7 @@ export const PolicyView: React.FC = () => {
           <div>
             <h2 style={{ fontSize: '1.05rem', fontWeight: 600 }}>Policy Rules & Guardrails</h2>
             <p style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)', marginTop: 2 }}>
-              Immutable policy configuration enforcing clearinghouse risk boundaries.
+              Deterministic clearinghouse policy boundaries. Configuration snapshots are immutably bound into every decision audit trail.
             </p>
           </div>
           <button className="btn btn-secondary" onClick={loadPolicy} disabled={loading}>
@@ -139,7 +174,7 @@ export const PolicyView: React.FC = () => {
             <div>
               <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>Policy Status</div>
               <div style={{ marginTop: 4 }}>
-                <StatusPill status="VALID" label="FROZEN / IMMUTABLE" />
+                <StatusPill status="VALID" label="Config snapshot recorded in every decision" />
               </div>
             </div>
 
@@ -204,31 +239,69 @@ export const PolicyView: React.FC = () => {
               <th style={{ padding: '8px 12px' }}>Rule Identifier</th>
               <th style={{ padding: '8px 12px' }}>Kind</th>
               <th style={{ padding: '8px 12px' }}>Parameters / Threshold</th>
-              <th style={{ padding: '8px 12px' }}>Enforcement</th>
+              <th style={{ padding: '8px 12px' }}>7-Day Violations</th>
             </tr>
           </thead>
           <tbody>
-            {rulesList.map((rule) => (
-              <tr key={rule.name} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
-                <td className="font-mono" style={{ padding: '8px 12px', fontWeight: 600 }}>
-                  {rule.name}
-                </td>
-                <td style={{ padding: '8px 12px' }}>
-                  <span
-                    className="status-pill status-observed"
-                    style={{
-                      color: rule.kind === 'HARD' ? 'var(--color-danger)' : 'var(--color-warning)',
-                    }}
-                  >
-                    {rule.kind}
-                  </span>
-                </td>
-                <td style={{ padding: '8px 12px', color: 'var(--color-text-muted)' }}>{rule.details}</td>
-                <td style={{ padding: '8px 12px' }}>
-                  <StatusPill status="ACTIVE" label="ENFORCED" />
-                </td>
-              </tr>
-            ))}
+            {rulesList.map((rule) => {
+              const meta = getRuleMeta(rule.name);
+              const hitCount = getRuleHitCount(rule.name, trustSummary?.ruleFailureCounts);
+              return (
+                <tr key={rule.name} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
+                  <td style={{ padding: '8px 12px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+                        {meta.label}
+                      </span>
+                      <span className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)' }}>
+                        {rule.name}
+                      </span>
+                    </div>
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <span
+                      className="status-pill status-observed"
+                      style={{
+                        color: rule.kind === 'HARD' ? 'var(--color-danger)' : 'var(--color-warning)',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {rule.kind}
+                    </span>
+                  </td>
+                  <td style={{ padding: '8px 12px', color: 'var(--color-text-muted)' }}>
+                    <div>{rule.details}</div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)', marginTop: 2 }}>
+                      {meta.shortExplanation}
+                    </div>
+                  </td>
+                  <td style={{ padding: '8px 12px' }}>
+                    <span
+                      data-testid={`rule-hits-${rule.name}`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontFamily: 'monospace',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
+                        padding: '3px 8px',
+                        borderRadius: 4,
+                        backgroundColor: hitCount > 0 ? 'rgba(239, 68, 68, 0.12)' : 'rgba(255, 255, 255, 0.04)',
+                        color: hitCount > 0 ? '#f87171' : 'var(--color-text-dim, #94a3b8)',
+                        border: hitCount > 0 ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid var(--color-border)',
+                      }}
+                      title={`${hitCount} violation triggers recorded in the past 7 days`}
+                    >
+                      <span className="tabular-nums" style={{ fontWeight: 700 }}>
+                        {hitCount}
+                      </span>
+                      <span>{hitCount === 1 ? 'trigger' : 'triggers'} (7d)</span>
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
