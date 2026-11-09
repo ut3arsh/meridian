@@ -519,7 +519,10 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
             defaultColDef={{
               sortable: true,
               resizable: true,
+              suppressHeaderMenuButton: true,
             }}
+            overlayNoRowsTemplate='<div style="padding: 24px; text-align: center; color: var(--color-text-muted); font-size: 0.85rem;"><div style="font-weight: 600; margin-bottom: 4px;">No cases found</div><div>No clearinghouse cases match the active filter criteria</div></div>'
+            overlayLoadingTemplate='<div style="padding: 24px; text-align: center; color: var(--color-text-muted); font-size: 0.85rem;"><div style="font-weight: 600;">Loading clearinghouse cases...</div></div>'
           />
         </div>
       )}

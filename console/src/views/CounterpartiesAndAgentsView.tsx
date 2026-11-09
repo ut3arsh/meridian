@@ -243,7 +243,10 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
             defaultColDef={{
               sortable: true,
               resizable: true,
+              suppressHeaderMenuButton: true,
             }}
+            overlayNoRowsTemplate='<div style="padding: 24px; text-align: center; color: var(--color-text-muted); font-size: 0.85rem;"><div style="font-weight: 600; margin-bottom: 4px;">No counterparties registered</div><div>Directory is currently empty</div></div>'
+            overlayLoadingTemplate='<div style="padding: 24px; text-align: center; color: var(--color-text-muted); font-size: 0.85rem;"><div style="font-weight: 600;">Loading counterparties...</div></div>'
           />
         </div>
       </div>
@@ -260,7 +263,10 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
             defaultColDef={{
               sortable: true,
               resizable: true,
+              suppressHeaderMenuButton: true,
             }}
+            overlayNoRowsTemplate='<div style="padding: 24px; text-align: center; color: var(--color-text-muted); font-size: 0.85rem;"><div style="font-weight: 600; margin-bottom: 4px;">No billing agents found</div><div>No agent policies provisioned</div></div>'
+            overlayLoadingTemplate='<div style="padding: 24px; text-align: center; color: var(--color-text-muted); font-size: 0.85rem;"><div style="font-weight: 600;">Loading agent configurations...</div></div>'
           />
         </div>
       </div>
