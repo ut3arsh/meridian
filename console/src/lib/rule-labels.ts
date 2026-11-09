@@ -18,6 +18,22 @@ export interface StatusMeta {
   colorToken: 'green' | 'amber' | 'red' | 'slate' | 'indigo';
 }
 
+export const POLICY_RULE_IDS = [
+  'CURRENCY_ALLOWED',
+  'LINE_ITEMS_MATCH_AMOUNT',
+  'AMOUNT_WITHIN_CAP',
+  'AMOUNT_WITHIN_COUNTERPARTY_LIMIT',
+  'COUNTERPARTY_NOT_BLOCKED',
+  'NO_ACTIVE_DISPUTE',
+  'VELOCITY_LIMIT',
+  'AGENT_COOLDOWN',
+  'COUNTERPARTY_KNOWN',
+  'CONFIDENCE_THRESHOLD',
+  'AUTONOMY_ALLOWS_AUTO',
+] as const;
+
+export type PolicyRuleId = (typeof POLICY_RULE_IDS)[number];
+
 export const RULE_DICTIONARY: Record<string, RuleMeta> = {
   AMOUNT_WITHIN_CAP: {
     id: 'AMOUNT_WITHIN_CAP',
@@ -226,3 +242,6 @@ export function getStatusMeta(status?: string | null): StatusMeta {
     colorToken: 'slate',
   };
 }
+
+/** Canonical alias dictionary for views and custom widgets */
+export const ruleLabels: Record<string, RuleMeta> = RULE_DICTIONARY;
