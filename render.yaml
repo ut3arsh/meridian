@@ -1,0 +1,125 @@
+# Render Blueprint Specification for Meridian Autonomous AR Clearinghouse
+# Reference: https://render.com/docs/blueprint-spec
+# Note: Database is hosted on Supabase (PostgreSQL 16+ via Session Pooler); no database resource here.
+
+services:
+  - type: web
+    name: meridian
+    runtime: node
+    # Free tier instance plan for hackathon demo.
+    # To run on a dedicated persistent instance without sleep, change plan: free to plan: starter
+    plan: free # plan: starter
+    region: oregon
+    buildCommand: npm ci --include=dev && npm --prefix console ci --include=dev && npm run build
+    preDeployCommand: npx prisma migrate deploy
+    startCommand: node dist/src/server.js
+    healthCheckPath: /api/live
+    envVars:
+      # Node.js Runtime Pinning
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+
+      # Supabase PostgreSQL Session Pooler URL (must be set in Render dashboard)
+      # Format: postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:5432/postgres?sslmode=require&connection_limit=5&pool_timeout=20
+      - key: DATABASE_URL
+        sync: false
+
+      # Authentication Secrets & JWT Token Secrets (must be >= 32 chars, set in Render dashboard)
+      - key: ACTION_TOKEN_SECRET
+        sync: false
+      - key: ADMIN_API_KEY
+        sync: false
+      - key: VIEWER_API_KEY
+        sync: false
+      - key: SCENARIO_AGENT_SECRET
+        sync: false
+
+      # Policy Engine Invariants (Hosted Defaults)
+      - key: POLICY_PER_INVOICE_CAP
+        value: "100.00"
+      - key: POLICY_VELOCITY_WINDOW_DAYS
+        value: "7"
+      - key: POLICY_VELOCITY_MAX
+        value: "1"
+      - key: POLICY_COOLDOWN_SECONDS
+        value: "15"
+      - key: POLICY_CONFIDENCE_THRESHOLD
+        value: "0.70"
+      - key: POLICY_ALLOWED_CURRENCIES
+        value: "USD"
+      - key: POLICY_UNKNOWN_COUNTERPARTY_OUTCOME
+        value: "ESCALATE"
+
+      # PayPal Sandbox Configuration
+      - key: PAYPAL_CLIENT_ID
+        sync: false
+      - key: PAYPAL_CLIENT_SECRET
+        sync: false
+      - key: PAYPAL_BASE_URL
+        value: "https://api-m.sandbox.paypal.com"
+      - key: PAYPAL_WEBHOOK_ID
+        sync: false
+      - key: PAYPAL_DISPATCH_ENABLED
+        value: "false"
+      - key: PAYPAL_REQUEST_TIMEOUT_MS
+        value: "15000"
+      - key: ACTION_TOKEN_TTL_SECONDS
+        value: "300"
+      - key: WEBHOOK_WORKER_INTERVAL_MS
+        value: "15000"
+      - key: RECONCILE_GRACE_SECONDS
+        value: "120"
+
+      # Groq LLM & Billing Agent Configuration
+      - key: LLM_BASE_URL
+        value: "https://api.groq.com/openai/v1"
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: "openai/gpt-oss-120b"
+      - key: LLM_FALLBACK_BASE_URL
+        value: "https://api.groq.com/openai/v1"
+      - key: LLM_FALLBACK_API_KEY
+        sync: false
+      - key: LLM_FALLBACK_MODEL
+        value: "openai/gpt-oss-120b"
+      - key: LLM_MIN_INTERVAL_MS
+        value: "2500"
+      - key: LLM_TIMEOUT_MS
+        value: "30000"
+      - key: AGENT_LIVE_MODE_ENABLED
+        value: "false"
+      - key: AGENT_RUNS_ENABLED
+        value: "true"
+      - key: VIEWER_CAN_RUN_REPLAY
+        value: "true"
+      - key: VIEWER_REPLAY_RUNS_PER_HOUR
+        value: "20"
+      - key: LLM_MAX_LIVE_RUNS_PER_HOUR
+        value: "20"
+
+      # Judge Experience & Console
+      - key: PUBLIC_JUDGE_LOGIN
+        value: "true"
+      - key: CONSOLE_ENABLED
+        value: "true"
+
+      # AI Assistant & AI Proxy Configuration
+      - key: AI_ASSISTANT_ENABLED
+        value: "true"
+      - key: VIEWER_CAN_USE_AI
+        value: "true"
+      - key: AI_PROXY_REQUESTS_PER_MINUTE
+        value: "10"
+      - key: AI_PROXY_DAILY_CAP
+        value: "100"
+      - key: AI_MAX_TOKENS
+        value: "1200"
+
+      # AG Grid / AG Studio License Key (Optional Build-time License)
+      - key: VITE_AG_LICENSE_KEY
+        sync: false
