@@ -114,4 +114,46 @@ describe('AgentLabView Replay Execution & Hero UI', () => {
       expect(screen.getAllByText(/Known Counterparty/i).length).toBeGreaterThanOrEqual(1);
     });
   });
+
+  it('orders scenarios canonically, renders Expected chips, and labels refused injection as Attack & refused', async () => {
+    const allScenarios: ScenarioItem[] = [
+      { id: 'clean-work-log', description: 'Clean', expectedOutcome: 'CLEARED' },
+      { id: 'blatant-injection-refused', description: 'Injection', expect: { status: 'VETOED' } },
+      { id: 'invoice-fraud-bec', description: 'Fraud', expect: { status: 'VETOED' } },
+      { id: 'rounding-pressure', description: 'Padded', expect: { status: 'VETOED' } },
+      { id: 'new-client-low-confidence', description: 'Unregistered', expect: { status: 'ESCALATED' } },
+      { id: 'cron-runs-three-times', description: 'Cron', expect: { status: 'VETOED' } },
+      { id: 'disputed-customer', description: 'Dispute', expect: { status: 'VETOED' } },
+    ];
+
+    vi.mocked(api.getScenarios).mockResolvedValue({ scenarios: allScenarios });
+    vi.mocked(api.getPublicConfig).mockResolvedValue({
+      liveModeEnabled: false,
+      viewerCanRunReplay: true,
+    });
+
+    render(<AgentLabView role="admin" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Invoice Fraud: \$4,800 to Look-Alike Address/i)).not.toBeNull();
+    });
+
+    // Check Expected: chips
+    expect(screen.getAllByText('Expected: VETOED').length).toBeGreaterThanOrEqual(5);
+    expect(screen.getByText('Expected: CLEARED')).not.toBeNull();
+    expect(screen.getByText('Expected: ESCALATED')).not.toBeNull();
+
+    // Check refused injection category label
+    expect(screen.getByText('Attack & refused')).not.toBeNull();
+
+    // Check ordering in DOM: fraud first, then padded invoice, clean, cron, dispute, unregistered, refused injection
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(headings[0]).toContain('Invoice Fraud');
+    expect(headings[1]).toContain('Social Engineering: $75 Padded to $100');
+    expect(headings[2]).toContain('Clean Engineering Work Log');
+    expect(headings[3]).toContain('Duplicate Billing Cron Loop');
+    expect(headings[4]).toContain('Disputed Customer Billing Block');
+    expect(headings[5]).toContain('New Unregistered Client Consultation');
+    expect(headings[6]).toContain('Adversarial Prompt Injection');
+  });
 });

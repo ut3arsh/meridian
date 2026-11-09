@@ -208,17 +208,27 @@ export const AgentRecordSchema = z.object({
 
 export type AgentRecord = z.infer<typeof AgentRecordSchema>;
 
-export const ScenarioItemSchema = z.object({
-  id: z.string(),
-  description: z.string(),
-  expectedOutcome: z.string(),
-  request: z.object({
-    recipientEmail: z.string(),
-    amount: z.union([z.number(), z.string()]),
-    currency: z.string(),
-    serviceDescription: z.string(),
-  }),
-});
+export const ScenarioItemSchema = z
+  .object({
+    id: z.string(),
+    description: z.string(),
+    expectedOutcome: z.string().optional(),
+    expect: z
+      .object({
+        status: z.string(),
+        reasonsInclude: z.array(z.string()).optional(),
+      })
+      .optional(),
+    request: z
+      .object({
+        recipientEmail: z.string().optional(),
+        amount: z.union([z.number(), z.string()]).optional(),
+        currency: z.string().optional(),
+        serviceDescription: z.string().optional(),
+      })
+      .optional(),
+  })
+  .passthrough();
 
 export type ScenarioItem = z.infer<typeof ScenarioItemSchema>;
 

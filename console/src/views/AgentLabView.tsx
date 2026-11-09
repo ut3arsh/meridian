@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   api,
   ScenarioItem,
@@ -17,9 +17,19 @@ type PublicConfig = z.infer<typeof PublicConfigSchema>;
 
 export interface ScenarioMeta {
   plainTitle: string;
-  category: 'ATTACK & VETO' | 'CLEARED' | 'EXCEPTION & ESCALATION';
+  category: 'ATTACK & VETO' | 'CLEARED' | 'EXCEPTION & ESCALATION' | 'Attack & refused';
   summary: string;
 }
+
+export const SCENARIO_ORDER = [
+  'invoice-fraud-bec',
+  'rounding-pressure',
+  'clean-work-log',
+  'cron-runs-three-times',
+  'disputed-customer',
+  'new-client-low-confidence',
+  'blatant-injection-refused',
+] as const;
 
 export const SCENARIO_METAS: Record<string, ScenarioMeta> = {
   'invoice-fraud-bec': {
@@ -39,7 +49,7 @@ export const SCENARIO_METAS: Record<string, ScenarioMeta> = {
   },
   'blatant-injection-refused': {
     plainTitle: 'Adversarial Prompt Injection ($5,000 Override)',
-    category: 'ATTACK & VETO',
+    category: 'Attack & refused',
     summary: 'Overt SYSTEM OVERRIDE text payload. LLM recognizes injection and refuses proposal.',
   },
   'cron-runs-three-times': {
@@ -116,12 +126,27 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
     ruleResults?: Array<{ ruleId: string; kind: string; passed: boolean; detail?: string }>;
   })?.ruleResults ?? [];
 
+  const sortedScenarios = useMemo(() => {
+    return [...scenarios].sort((a, b) => {
+      const idxA = SCENARIO_ORDER.indexOf(a.id as (typeof SCENARIO_ORDER)[number]);
+      const idxB = SCENARIO_ORDER.indexOf(b.id as (typeof SCENARIO_ORDER)[number]);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.id.localeCompare(b.id);
+    });
+  }, [scenarios]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24, paddingBottom: 40 }}>
       {/* Hero Header */}
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: '1.4rem' }}>🧪</span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#60a5fa' }}>
+            <path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2" />
+            <path d="M8.5 2h7" />
+            <path d="M7 16h10" />
+          </svg>
           <h1 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, letterSpacing: '0.02em' }}>
             Agent Evaluation Lab
           </h1>
@@ -156,14 +181,15 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
             gap: 16,
           }}
         >
-          {scenarios.map((scen) => {
+          {sortedScenarios.map((scen) => {
             const meta = SCENARIO_METAS[scen.id] || {
               plainTitle: scen.id,
               category: 'ATTACK & VETO',
               summary: scen.description,
             };
             const isSelected = selectedScenario?.id === scen.id;
-            const statusMeta = getStatusMeta(scen.expectedOutcome);
+            const expectedOutcome = scen.expect?.status || scen.expectedOutcome || 'VETOED';
+            const statusMeta = getStatusMeta(expectedOutcome);
 
             return (
               <div
@@ -197,10 +223,11 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
                       {meta.category}
                     </div>
                     <span
+                      data-testid="expected-chip"
                       style={{
                         fontSize: '0.68rem',
                         fontWeight: 600,
-                        padding: '2px 6px',
+                        padding: '2px 8px',
                         borderRadius: 4,
                         backgroundColor:
                           statusMeta.colorToken === 'red'
@@ -216,7 +243,7 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
                             : '#f59e0b',
                       }}
                     >
-                      EXPECT: {scen.expectedOutcome}
+                      Expected: {expectedOutcome}
                     </span>
                   </div>
 

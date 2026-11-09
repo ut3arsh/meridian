@@ -338,199 +338,126 @@ export const Shell: React.FC<ShellProps> = ({
           </div>
         </header>
 
-        {/* Dismissible Start Here Guide Panel */}
+        {/* Dismissible Start Here Guide Strip */}
         {!startHereDismissed && (
           <div
             className="start-here-panel card"
             style={{
-              margin: '18px 24px 0 24px',
-              padding: '20px 24px',
+              margin: '12px 24px 0 24px',
+              padding: '8px 16px',
               backgroundColor: 'var(--color-bg-card)',
-              border: '1px solid rgba(59, 130, 246, 0.35)',
-              borderRadius: 8,
-              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
+              border: '1px solid rgba(59, 130, 246, 0.3)',
+              borderRadius: 6,
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.05)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 16,
+              flexWrap: 'wrap',
             }}
           >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                marginBottom: 12,
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                  <span style={{ fontSize: '1.1rem' }}>🚀</span>
-                  <h2 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>
-                    Start Here: Evaluating Meridian
-                  </h2>
-                  <span
-                    style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 600,
-                      padding: '2px 8px',
-                      borderRadius: 9999,
-                      backgroundColor: 'rgba(59, 130, 246, 0.15)',
-                      color: '#60a5fa',
-                      letterSpacing: '0.04em',
-                    }}
-                  >
-                    FIRST MINUTE
-                  </span>
-                </div>
-                <p
-                  style={{
-                    fontSize: '0.86rem',
-                    color: 'var(--color-text)',
-                    maxWidth: 900,
-                    lineHeight: 1.5,
-                    margin: 0,
-                  }}
-                >
-                  Meridian is an autonomous invoicing clearinghouse that enforces deterministic policy boundaries around untrusted AI billing agents. Every transaction is cryptographically audited in an append-only SHA-256 hash chain before touching external payment rails.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleDismissStartHere}
-                title="Dismiss guide"
+            {/* Title / Badge */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span
                 style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--color-text-dim)',
-                  cursor: 'pointer',
-                  fontSize: '0.82rem',
-                  padding: '4px 8px',
+                  fontSize: '0.65rem',
+                  fontWeight: 700,
+                  padding: '2px 6px',
                   borderRadius: 4,
+                  backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                  color: '#60a5fa',
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
                 }}
               >
-                ✕ Dismiss
+                First Minute
+              </span>
+              <h2 style={{ fontSize: '0.84rem', fontWeight: 700, margin: 0, color: 'var(--color-text)' }}>
+                Start Here: Evaluating Meridian
+              </h2>
+            </div>
+
+            {/* 3 Step Action Buttons */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => onSelectView('agents')}
+                style={{
+                  fontSize: '0.74rem',
+                  padding: '4px 10px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  borderRadius: 4,
+                }}
+                title="Replay the $4,800 BEC fraud attempt in Agent Lab and see the deterministic cap veto"
+              >
+                <span style={{ fontWeight: 700, color: '#3b82f6' }}>1.</span>
+                <span>Run the fraud scenario</span>
+                <span style={{ opacity: 0.6 }}>→</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => onSelectView('ledger')}
+                style={{
+                  fontSize: '0.74rem',
+                  padding: '4px 10px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  borderRadius: 4,
+                }}
+                title="Simulate a ledger tamper in Tamper Lab and watch cryptographic SHA-256 verification fail"
+              >
+                <span style={{ fontWeight: 700, color: '#3b82f6' }}>2.</span>
+                <span>See why ledger can't be rewritten</span>
+                <span style={{ opacity: 0.6 }}>→</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => onSelectView('trust')}
+                style={{
+                  fontSize: '0.74rem',
+                  padding: '4px 10px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  borderRadius: 4,
+                }}
+                title="Inspect real-time telemetry, receivables aging, and ask the Trust Auditor AI assistant"
+              >
+                <span style={{ fontWeight: 700, color: '#3b82f6' }}>3.</span>
+                <span>Open the Trust Report</span>
+                <span style={{ opacity: 0.6 }}>→</span>
               </button>
             </div>
 
-            <div
+            {/* Dismiss Button */}
+            <button
+              type="button"
+              onClick={handleDismissStartHere}
+              title="Dismiss guide"
               style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-                gap: 16,
-                marginTop: 16,
+                background: 'none',
+                border: 'none',
+                color: 'var(--color-text-dim)',
+                cursor: 'pointer',
+                fontSize: '0.75rem',
+                padding: '4px 8px',
+                borderRadius: 4,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
               }}
             >
-              {/* Step 1 */}
-              <div
-                style={{
-                  padding: 14,
-                  borderRadius: 6,
-                  backgroundColor: 'var(--color-bg-subtle, rgba(255, 255, 255, 0.02))',
-                  border: '1px solid var(--color-border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                    <span style={{ fontWeight: 700, color: '#3b82f6' }}>1.</span>
-                    <strong style={{ fontSize: '0.86rem' }}>Run the fraud scenario</strong>
-                  </div>
-                  <p
-                    style={{
-                      fontSize: '0.78rem',
-                      color: 'var(--color-text-muted)',
-                      margin: '0 0 12px 0',
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    Replay the $4,800 BEC fraud attempt in Agent Lab and see the deterministic cap veto in action.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => onSelectView('agents')}
-                  style={{ fontSize: '0.78rem', padding: '6px 12px', width: 'fit-content' }}
-                >
-                  Open Agent Lab →
-                </button>
-              </div>
-
-              {/* Step 2 */}
-              <div
-                style={{
-                  padding: 14,
-                  borderRadius: 6,
-                  backgroundColor: 'var(--color-bg-subtle, rgba(255, 255, 255, 0.02))',
-                  border: '1px solid var(--color-border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                    <span style={{ fontWeight: 700, color: '#3b82f6' }}>2.</span>
-                    <strong style={{ fontSize: '0.86rem' }}>See why ledger can't be rewritten</strong>
-                  </div>
-                  <p
-                    style={{
-                      fontSize: '0.78rem',
-                      color: 'var(--color-text-muted)',
-                      margin: '0 0 12px 0',
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    Simulate a ledger tamper in Tamper Lab and watch cryptographic SHA-256 verification fail at sequence N.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => onSelectView('ledger')}
-                  style={{ fontSize: '0.78rem', padding: '6px 12px', width: 'fit-content' }}
-                >
-                  Open Tamper Lab →
-                </button>
-              </div>
-
-              {/* Step 3 */}
-              <div
-                style={{
-                  padding: 14,
-                  borderRadius: 6,
-                  backgroundColor: 'var(--color-bg-subtle, rgba(255, 255, 255, 0.02))',
-                  border: '1px solid var(--color-border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                    <span style={{ fontWeight: 700, color: '#3b82f6' }}>3.</span>
-                    <strong style={{ fontSize: '0.86rem' }}>Open the Trust Report</strong>
-                  </div>
-                  <p
-                    style={{
-                      fontSize: '0.78rem',
-                      color: 'var(--color-text-muted)',
-                      margin: '0 0 12px 0',
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    Inspect real-time telemetry, receivables aging, and ask the Trust Auditor AI assistant.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => onSelectView('trust')}
-                  style={{ fontSize: '0.78rem', padding: '6px 12px', width: 'fit-content' }}
-                >
-                  Open Trust Report →
-                </button>
-              </div>
-            </div>
+              <span>✕</span>
+              <span>Dismiss</span>
+            </button>
           </div>
         )}
 
