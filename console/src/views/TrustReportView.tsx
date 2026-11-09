@@ -51,6 +51,20 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
   const [activePageId, setActivePageId] = useState<string>('overview');
   const [copiedPrompt, setCopiedPrompt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isOverflowOpen, setIsOverflowOpen] = useState(false);
+  const overflowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (overflowRef.current && !overflowRef.current.contains(event.target as Node)) {
+        setIsOverflowOpen(false);
+      }
+    }
+    if (isOverflowOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [isOverflowOpen]);
 
   const storageKey = `meridian_studio_state_${userRole}`;
 
@@ -245,22 +259,8 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
           backgroundColor: 'var(--color-bg-card)',
         }}
       >
-        {/* Title and Studio Version Label with Distinct Spacing */}
+        {/* Left: Studio Version Pill and Page Switcher Tabs */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <h1
-            style={{
-              fontSize: '1.15rem',
-              fontWeight: 700,
-              color: 'var(--color-text)',
-              margin: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-            }}
-          >
-            <span>Meridian Trust Report</span>
-          </h1>
-
           <span
             style={{
               fontSize: '0.72rem',
@@ -276,56 +276,45 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
             AG Studio v3.0
           </span>
 
-          <span
+          {/* Page Switcher Tabs */}
+          <div
             style={{
-              fontSize: '0.75rem',
-              color: 'var(--color-text-dim)',
-              borderLeft: '1px solid var(--color-border)',
-              paddingLeft: 12,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: 3,
+              borderRadius: 6,
+              backgroundColor: 'var(--color-bg)',
+              border: '1px solid var(--color-border)',
             }}
           >
-            Role: <strong style={{ textTransform: 'uppercase', color: 'var(--color-text)' }}>{userRole}</strong>
-          </span>
-        </div>
-
-        {/* Page Switcher Tabs */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            padding: 3,
-            borderRadius: 6,
-            backgroundColor: 'var(--color-bg)',
-            border: '1px solid var(--color-border)',
-          }}
-        >
-          {[
-            { id: 'overview', label: '1. Overview' },
-            { id: 'policy', label: '2. Policy in Action' },
-            { id: 'receivables', label: '3. Receivables' },
-          ].map((page) => (
-            <button
-              key={page.id}
-              type="button"
-              data-testid={`page-tab-${page.id}`}
-              onClick={() => handleSelectPage(page.id)}
-              style={{
-                fontSize: '0.78rem',
-                padding: '5px 12px',
-                borderRadius: 4,
-                fontWeight: activePageId === page.id ? 700 : 500,
-                backgroundColor:
-                  activePageId === page.id ? '#3b82f6' : 'transparent',
-                color: activePageId === page.id ? '#ffffff' : 'var(--color-text-muted)',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'all 0.12s ease',
-              }}
-            >
-              {page.label}
-            </button>
-          ))}
+            {[
+              { id: 'overview', label: '1. Overview' },
+              { id: 'policy', label: '2. Policy in Action' },
+              { id: 'receivables', label: '3. Receivables' },
+            ].map((page) => (
+              <button
+                key={page.id}
+                type="button"
+                data-testid={`page-tab-${page.id}`}
+                onClick={() => handleSelectPage(page.id)}
+                style={{
+                  fontSize: '0.78rem',
+                  padding: '5px 12px',
+                  borderRadius: 4,
+                  fontWeight: activePageId === page.id ? 700 : 500,
+                  backgroundColor:
+                    activePageId === page.id ? '#3b82f6' : 'transparent',
+                  color: activePageId === page.id ? '#ffffff' : 'var(--color-text-muted)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  transition: 'all 0.12s ease',
+                }}
+              >
+                {page.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Status Indicators & Action Buttons */}
@@ -345,7 +334,22 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
             }}
             title="Toggle between Clean View Mode and Customize / Edit Mode"
           >
-            <span>{studioMode === 'edit' ? '✓ View Mode' : '✏️ Customize'}</span>
+            {studioMode === 'edit' ? (
+              <>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span>View Mode</span>
+              </>
+            ) : (
+              <>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+                <span>Customize</span>
+              </>
+            )}
           </button>
 
           {aiAssistantEnabled === false && (
@@ -363,7 +367,11 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
                 gap: 6,
               }}
             >
-              <span>ℹ️</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12.01" y2="8" />
+              </svg>
               <span>AI assistant is off in this deployment</span>
             </div>
           )}
@@ -407,27 +415,105 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
             onClick={() => refreshData(true)}
             disabled={refreshing || loading}
             className="btn btn-secondary"
-            style={{ padding: '6px 12px', fontSize: '0.78rem' }}
+            style={{ padding: '6px 12px', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: 6 }}
             title="Refresh datasets without blocking UI"
           >
-            <span className={refreshing ? 'animate-spin' : ''}>🔄</span>
+            <svg
+              className={refreshing ? 'animate-spin' : ''}
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+            </svg>
             <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleResetDashboard}
-            className="btn btn-secondary"
-            style={{
-              padding: '6px 12px',
-              fontSize: '0.78rem',
-              color: 'var(--color-danger)',
-              borderColor: 'rgba(239, 68, 68, 0.3)',
-            }}
-            title="Reset dashboard pages and layout to default state"
-          >
-            Reset Dashboard
-          </button>
+          {/* Overflow Menu Button */}
+          <div ref={overflowRef} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              data-testid="studio-overflow-menu-btn"
+              onClick={() => setIsOverflowOpen((prev) => !prev)}
+              className="btn btn-secondary"
+              style={{
+                padding: '6px 10px',
+                fontSize: '0.78rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              title="More actions"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                <circle cx="19" cy="12" r="1.5" fill="currentColor" />
+                <circle cx="5" cy="12" r="1.5" fill="currentColor" />
+              </svg>
+            </button>
+
+            {isOverflowOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  top: '100%',
+                  marginTop: 6,
+                  backgroundColor: 'var(--color-bg-card, #0f172a)',
+                  border: '1px solid var(--color-border, #334155)',
+                  borderRadius: 6,
+                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)',
+                  zIndex: 50,
+                  minWidth: 160,
+                  padding: 4,
+                }}
+              >
+                <button
+                  type="button"
+                  data-testid="reset-dashboard-btn"
+                  onClick={() => {
+                    setIsOverflowOpen(false);
+                    handleResetDashboard();
+                  }}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '8px 12px',
+                    fontSize: '0.76rem',
+                    borderRadius: 4,
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--color-text-dim, #94a3b8)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    transition: 'all 0.12s',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+                    e.currentTarget.style.color = 'var(--color-text, #f8fafc)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent';
+                    e.currentTarget.style.color = 'var(--color-text-dim, #94a3b8)';
+                  }}
+                  title="Reset dashboard pages and layout to default state"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                  <span>Reset Dashboard</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -449,7 +535,13 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '1rem' }}>🤖</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#60a5fa' }}>
+              <rect x="3" y="11" width="18" height="10" rx="2" />
+              <circle cx="12" cy="5" r="2" />
+              <path d="M12 7v4" />
+              <line x1="8" y1="16" x2="8" y2="16" />
+              <line x1="16" y1="16" x2="16" y2="16" />
+            </svg>
             <strong style={{ color: 'var(--color-text)' }}>Trust Auditor AI:</strong>
             <span
               style={{
@@ -466,7 +558,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
             </span>
             {copiedPrompt && (
               <span style={{ color: '#10b981', fontWeight: 600, fontSize: '0.72rem' }}>
-                ✓ Copied to clipboard! Paste into Auditor chat.
+                Copied to clipboard! Paste into Auditor chat.
               </span>
             )}
           </div>
@@ -491,9 +583,15 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
                   cursor: 'pointer',
                   userSelect: 'none',
                   transition: 'border-color 0.12s ease',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
                 }}
               >
-                💬 "{sp.prompt}"
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7 }}>
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                <span>"{sp.prompt}"</span>
               </button>
             ))}
           </div>
