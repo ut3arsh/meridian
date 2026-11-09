@@ -126,12 +126,20 @@ const envSchema = z.object({
 
   if (data.NODE_ENV === 'production') {
     if (data.PUBLIC_JUDGE_LOGIN) {
-      if (data.VIEWER_CAN_RUN_REPLAY) {
+      if (data.PAYPAL_DISPATCH_ENABLED) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['PUBLIC_JUDGE_LOGIN'],
           message:
-            'In production, PUBLIC_JUDGE_LOGIN cannot be enabled if viewer can mutate anything (VIEWER_CAN_RUN_REPLAY must be false)',
+            'In production, PUBLIC_JUDGE_LOGIN cannot be enabled if live payment dispatch is enabled (PAYPAL_DISPATCH_ENABLED must be false)',
+        });
+      }
+      if (data.AGENT_LIVE_MODE_ENABLED) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PUBLIC_JUDGE_LOGIN'],
+          message:
+            'In production, PUBLIC_JUDGE_LOGIN cannot be enabled if live agent LLM mode is enabled (AGENT_LIVE_MODE_ENABLED must be false)',
         });
       }
       if (data.VIEWER_API_KEY && data.ADMIN_API_KEY === data.VIEWER_API_KEY) {

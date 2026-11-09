@@ -360,21 +360,40 @@ describe('Roles Matrix & Access Control Integration Tests', () => {
       expect(() => parseEnv(validBase)).toThrow(/PUBLIC_JUDGE_LOGIN requires a configured VIEWER_API_KEY/);
     });
 
-    it('production guard: refuses PUBLIC_JUDGE_LOGIN when viewer can mutate anything (VIEWER_CAN_RUN_REPLAY: true)', () => {
+    it('production guard: allows PUBLIC_JUDGE_LOGIN with VIEWER_CAN_RUN_REPLAY: true when money rails are disabled', () => {
       const validProductionBase = {
         NODE_ENV: 'production',
         DATABASE_URL: 'postgresql://dummy:5432/db',
         PAYPAL_BASE_URL: 'https://api-m.sandbox.paypal.com',
+        PAYPAL_DISPATCH_ENABLED: 'false',
         ACTION_TOKEN_SECRET: '1234567890abcdef1234567890abcdef',
         ADMIN_API_KEY: 'admin1234567890abcdef1234567890abcdef',
         VIEWER_API_KEY: 'viewer1234567890abcdef1234567890abcdef',
         SCENARIO_AGENT_SECRET: 'scen1234567890abcdef1234567890abcdef',
         PUBLIC_JUDGE_LOGIN: 'true',
-        VIEWER_CAN_RUN_REPLAY: 'true', // Mutation capability!
+        VIEWER_CAN_RUN_REPLAY: 'true',
       };
 
-      expect(() => parseEnv(validProductionBase)).toThrow(
-        /In production, PUBLIC_JUDGE_LOGIN cannot be enabled if viewer can mutate anything/
+      const parsed = parseEnv(validProductionBase);
+      expect(parsed.PUBLIC_JUDGE_LOGIN).toBe(true);
+      expect(parsed.VIEWER_CAN_RUN_REPLAY).toBe(true);
+    });
+
+    it('production guard: refuses PUBLIC_JUDGE_LOGIN when live payments are enabled (PAYPAL_DISPATCH_ENABLED: true)', () => {
+      const liveMoneyProd = {
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://dummy:5432/db',
+        PAYPAL_BASE_URL: 'https://api-m.sandbox.paypal.com',
+        PAYPAL_DISPATCH_ENABLED: 'true',
+        ACTION_TOKEN_SECRET: '1234567890abcdef1234567890abcdef',
+        ADMIN_API_KEY: 'admin1234567890abcdef1234567890abcdef',
+        VIEWER_API_KEY: 'viewer1234567890abcdef1234567890abcdef',
+        SCENARIO_AGENT_SECRET: 'scen1234567890abcdef1234567890abcdef',
+        PUBLIC_JUDGE_LOGIN: 'true',
+      };
+
+      expect(() => parseEnv(liveMoneyProd)).toThrow(
+        /In production, PUBLIC_JUDGE_LOGIN cannot be enabled if live payment dispatch is enabled/
       );
     });
 
