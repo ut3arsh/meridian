@@ -4,6 +4,7 @@ import { AutonomyLevel } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import { env } from '../config/env.js';
 import { UnauthorizedError, ForbiddenError } from '../lib/errors.js';
+import { isFailedAuthRateLimited, recordFailedAuth } from './rate-limiter.js';
 
 export type UserRole = 'admin' | 'viewer';
 
@@ -23,14 +24,31 @@ declare global {
   }
 }
 
+function getClientIp(req: Request): string {
+  return req.ip || req.socket.remoteAddress || '127.0.0.1';
+}
+
 export async function agentAuthMiddleware(
   req: Request,
-  _res: Response,
+  res: Response,
   next: NextFunction
 ): Promise<void> {
+  const ip = getClientIp(req);
+  if (isFailedAuthRateLimited(ip)) {
+    res.setHeader('Retry-After', '60');
+    res.status(429).json({
+      error: {
+        code: 'AUTH_RATE_LIMIT_EXCEEDED',
+        message: 'Too many failed authentication attempts. Please try again later.',
+      },
+    });
+    return;
+  }
+
   try {
     const key = req.header('X-Agent-Key');
     if (!key || typeof key !== 'string' || !key.trim()) {
+      recordFailedAuth(ip);
       throw new UnauthorizedError('UNAUTHORIZED', 'Missing or invalid X-Agent-Key header');
     }
 
@@ -42,10 +60,12 @@ export async function agentAuthMiddleware(
     });
 
     if (!agent) {
+      recordFailedAuth(ip);
       throw new UnauthorizedError('UNAUTHORIZED', 'Invalid agent API key');
     }
 
     if (!agent.isActive) {
+      recordFailedAuth(ip);
       throw new ForbiddenError('FORBIDDEN', 'Agent policy is inactive');
     }
 
@@ -63,17 +83,31 @@ export async function agentAuthMiddleware(
 
 export function userAuthMiddleware(
   req: Request,
-  _res: Response,
+  res: Response,
   next: NextFunction
 ): void {
+  const ip = getClientIp(req);
+  if (isFailedAuthRateLimited(ip)) {
+    res.setHeader('Retry-After', '60');
+    res.status(429).json({
+      error: {
+        code: 'AUTH_RATE_LIMIT_EXCEEDED',
+        message: 'Too many failed authentication attempts. Please try again later.',
+      },
+    });
+    return;
+  }
+
   try {
     const authHeader = req.header('Authorization');
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      recordFailedAuth(ip);
       throw new UnauthorizedError('UNAUTHORIZED', 'Missing or malformed Authorization header');
     }
 
     const token = authHeader.slice(7).trim();
     if (!token) {
+      recordFailedAuth(ip);
       throw new UnauthorizedError('UNAUTHORIZED', 'Missing bearer token');
     }
 
@@ -95,6 +129,7 @@ export function userAuthMiddleware(
       }
     }
 
+    recordFailedAuth(ip);
     throw new UnauthorizedError('UNAUTHORIZED', 'Invalid API key');
   } catch (err) {
     next(err);

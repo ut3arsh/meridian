@@ -14,12 +14,32 @@ import { agentRunRouter } from './routes/agent-run.routes.js';
 import { meRouter } from './routes/me.routes.js';
 import { trustRouter } from './routes/trust.routes.js';
 import { aiProxyRouter } from './routes/ai-proxy.routes.js';
+import { apiRateLimiter } from './middleware/rate-limiter.js';
 import { errorHandler } from './middleware/error-handler.js';
 
 export function createApp(): Express {
   const app = express();
 
-  // Response compression (gzip/deflate)
+  // Trust immediate reverse proxy (Render load balancer / edge proxy)
+  // Required for accurate client IP resolution (req.ip) and HTTPS protocol detection
+  app.set('trust proxy', 1);
+
+  // Global security headers (Content protection, Clickjacking defense, HSTS, No CORS)
+  app.use((_req: Request, res: Response, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    // Ensure zero CORS headers are leaked
+    res.removeHeader('Access-Control-Allow-Origin');
+    res.removeHeader('Access-Control-Allow-Credentials');
+    res.removeHeader('Access-Control-Allow-Methods');
+    res.removeHeader('Access-Control-Allow-Headers');
+    next();
+  });
+
+  // Response compression (gzip/deflate/brotli)
   // Bypasses SSE streaming endpoints so real-time token delivery is never buffered
   app.use(
     compression({
@@ -40,9 +60,14 @@ export function createApp(): Express {
 
   app.use(express.json());
 
-  // API Routes
+  // Per-IP rate limiting on /api (120 req/min) and failed-auth protection
+  app.use('/api', apiRateLimiter);
+
+  // Health and liveness routes
   app.use('/', healthRouter);
   app.use('/api', healthRouter);
+
+  // Clearinghouse API Routes
   app.use('/api', meRouter);
   app.use('/api', agentRunRouter);
   app.use('/api/ledger', ledgerRouter);
@@ -52,6 +77,16 @@ export function createApp(): Express {
   app.use('/api/policy', policyRouter);
   app.use('/api/trust', trustRouter);
   app.use('/api/ai/v1', aiProxyRouter);
+
+  // Fallthrough 404 handler for undefined /api routes (asserts no /api/dev exists)
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Route not found',
+      },
+    });
+  });
 
   // Console static serving and SPA fallback
   if (env.CONSOLE_ENABLED) {
