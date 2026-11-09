@@ -14,6 +14,7 @@ export interface LedgerIntegrityModalProps {
   isOpen: boolean;
   onClose: () => void;
   result: VerifyResultData | null;
+  error?: string | null;
   onRefresh: () => void;
   loading: boolean;
 }
@@ -22,13 +23,14 @@ export const LedgerIntegrityModal: React.FC<LedgerIntegrityModalProps> = ({
   isOpen,
   onClose,
   result,
+  error,
   onRefresh,
   loading,
 }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" data-testid="ledger-integrity-modal">
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Ledger Integrity Audit</h2>
@@ -54,17 +56,40 @@ export const LedgerIntegrityModal: React.FC<LedgerIntegrityModalProps> = ({
             }}
           >
             <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Chain Status:</span>
-            {result ? (
+            {loading ? (
+              <StatusPill status="PENDING" label="Verifying…" />
+            ) : error ? (
+              <StatusPill status="ESCALATED" label="CANNOT VERIFY" />
+            ) : result ? (
               <StatusPill
-                status={result.valid ? 'VALID' : 'BROKEN'}
-                label={result.valid ? 'Chain Valid' : 'Chain Tampered / Broken'}
+                status={result.valid ? 'CLEARED' : 'VETOED'}
+                label={result.valid ? 'VERIFIED' : 'BROKEN'}
               />
             ) : (
-              <span>Loading...</span>
+              <span>No verification data</span>
             )}
           </div>
 
-          {result && (
+          {error && (
+            <div
+              style={{
+                padding: '12px 14px',
+                backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.3)',
+                borderRadius: 6,
+                color: '#f59e0b',
+                fontSize: '0.84rem',
+                lineHeight: 1.45,
+              }}
+            >
+              <strong>Database unreachable.</strong> Could not contact the ledger verification service. Ledger chain continuity check could not be performed.
+              <div style={{ marginTop: 6, fontSize: '0.76rem', color: 'var(--color-text-dim)' }}>
+                Detail: {error}
+              </div>
+            </div>
+          )}
+
+          {result && !error && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
@@ -105,6 +130,7 @@ export const LedgerIntegrityModal: React.FC<LedgerIntegrityModalProps> = ({
 
               {!result.valid && (
                 <div
+                  data-testid="broken-sequence-detail"
                   style={{
                     marginTop: 10,
                     padding: 12,
@@ -114,10 +140,10 @@ export const LedgerIntegrityModal: React.FC<LedgerIntegrityModalProps> = ({
                   }}
                 >
                   <div style={{ fontWeight: 600, color: 'var(--color-danger)', fontSize: '0.85rem' }}>
-                    Tamper Detected at Sequence #{result.firstBrokenSequence}
+                    Tamper Detected: First broken sequence #{result.firstBrokenSequence ?? 'UNKNOWN'}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--color-text-main)', marginTop: 4 }}>
-                    Reason: <strong>{result.reason}</strong>
+                    Reason: <strong>{result.reason || 'CRYPTOGRAPHIC_HASH_MISMATCH'}</strong>
                   </div>
                 </div>
               )}

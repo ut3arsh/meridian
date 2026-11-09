@@ -38,6 +38,7 @@ export const Shell: React.FC<ShellProps> = ({
 
   const [verifyResult, setVerifyResult] = useState<VerifyResultData | null>(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSandboxModalOpen, setIsSandboxModalOpen] = useState(false);
 
@@ -75,18 +76,14 @@ export const Shell: React.FC<ShellProps> = ({
   const pollLedgerIntegrity = useCallback(async () => {
     try {
       setVerifyLoading(true);
+      setVerifyError(null);
       const res = await api.verifyLedger();
       setVerifyResult(res);
+      setVerifyError(null);
     } catch (err) {
       console.error('Ledger verification poll failed:', err);
-      setVerifyResult({
-        valid: false,
-        entriesChecked: 0,
-        headSequence: null,
-        headHash: null,
-        firstBrokenSequence: null,
-        reason: 'VERIFY_REQUEST_FAILED',
-      });
+      setVerifyResult(null);
+      setVerifyError(err instanceof Error ? err.message : 'Database unreachable');
     } finally {
       setVerifyLoading(false);
     }
@@ -236,42 +233,79 @@ export const Shell: React.FC<ShellProps> = ({
               onClick={() => setIsModalOpen(true)}
               title="Click to view full cryptographic ledger verification"
             >
-              {verifyResult ? (
+              {verifyLoading ? (
                 <span
+                  data-testid="ledger-pill-loading"
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 8,
+                    gap: 6,
                     background: 'var(--color-bg-input)',
                     padding: '4px 10px',
                     borderRadius: 9999,
                     border: '1px solid var(--color-border)',
                   }}
                 >
+                  <StatusPill status="PENDING" label="Verifying…" />
+                </span>
+              ) : verifyError ? (
+                <span
+                  data-testid="ledger-pill-unreachable"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    padding: '4px 10px',
+                    borderRadius: 9999,
+                    border: '1px solid rgba(245, 158, 11, 0.4)',
+                  }}
+                >
+                  <StatusPill status="ESCALATED" label="CANNOT VERIFY" />
+                  <span style={{ fontSize: '0.74rem', color: '#f59e0b', fontWeight: 600 }}>
+                    database unreachable
+                  </span>
+                </span>
+              ) : verifyResult ? (
+                <span
+                  data-testid={verifyResult.valid ? 'ledger-pill-verified' : 'ledger-pill-broken'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    background: verifyResult.valid ? 'var(--color-bg-input)' : 'rgba(239, 68, 68, 0.1)',
+                    padding: '4px 10px',
+                    borderRadius: 9999,
+                    border: verifyResult.valid ? '1px solid var(--color-border)' : '1px solid rgba(239, 68, 68, 0.4)',
+                  }}
+                >
                   <StatusPill
-                    status={verifyResult.valid ? 'VALID' : 'BROKEN'}
-                    label={verifyResult.valid ? 'LEDGER VALID' : 'LEDGER BROKEN'}
+                    status={verifyResult.valid ? 'CLEARED' : 'VETOED'}
+                    label={verifyResult.valid ? 'VERIFIED' : 'BROKEN'}
                   />
-                  {verifyResult.headSequence !== null && (
+                  {verifyResult.valid && verifyResult.headSequence !== null && (
                     <span
                       className="tabular-nums"
-                      style={{ fontSize: '0.75rem', fontWeight: 600 }}
+                      style={{ fontSize: '0.75rem', fontWeight: 600, color: '#10b981' }}
                     >
                       #{verifyResult.headSequence}
                     </span>
                   )}
-                  {verifyResult.headHash && (
+                  {!verifyResult.valid && verifyResult.firstBrokenSequence !== null && (
                     <span
-                      className="font-mono"
-                      style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)' }}
+                      className="tabular-nums"
+                      style={{ fontSize: '0.75rem', fontWeight: 600, color: '#ef4444' }}
                     >
-                      {verifyResult.headHash.slice(0, 8)}...
+                      broken at #{verifyResult.firstBrokenSequence}
                     </span>
                   )}
                 </span>
               ) : (
-                <span style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}>
-                  Verifying chain...
+                <span
+                  data-testid="ledger-pill-loading"
+                  style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}
+                >
+                  Verifying…
                 </span>
               )}
             </button>
@@ -509,6 +543,7 @@ export const Shell: React.FC<ShellProps> = ({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         result={verifyResult}
+        error={verifyError}
         onRefresh={pollLedgerIntegrity}
         loading={verifyLoading}
       />
