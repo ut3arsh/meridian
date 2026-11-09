@@ -493,7 +493,10 @@ export const LedgerAuditView: React.FC = () => {
                   }}
                 >
                   <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span>✓</span> Chain Verified (Passes)
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Chain Verified (Passes)</span>
                   </div>
                   <div className="font-mono" style={{ color: 'var(--color-text-muted)' }}>
                     Checked {tamperVerifyResult.entriesChecked} entries. Head: #{tamperVerifyResult.headSequence} ({tamperVerifyResult.headHash?.slice(0, 12)}...)
@@ -623,7 +626,13 @@ export const LedgerAuditView: React.FC = () => {
                     gap: 4,
                   }}
                 >
-                  <div style={{ fontWeight: 700 }}>✕ Verification Failed!</div>
+                  <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                    <span>Verification Failed!</span>
+                  </div>
                   <div>Reason Code: <strong>{tamperVerifyResult.reason}</strong></div>
                   <div>Broken Sequence: <strong>#{tamperVerifyResult.firstBrokenSequence}</strong></div>
                 </div>
