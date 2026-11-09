@@ -1,0 +1,20 @@
+name: Hosted Demo Keepalive & DB Anti-Pause
+
+on:
+  schedule:
+    # Run every 6 hours to ensure Supabase PostgreSQL free tier does not pause from inactivity
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    name: Ping /api/health
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Health Endpoint (Queries Real Table Row)
+        run: |
+          TARGET_URL="${{ secrets.HOSTED_APP_URL || 'https://meridian-demo.onrender.com' }}"
+          echo "Pinging health check at: ${TARGET_URL}/api/health"
+          curl -fsS --retry 3 "${TARGET_URL}/api/health"
+          echo ""
+          echo "Health check probe succeeded. Supabase activity timer reset."
