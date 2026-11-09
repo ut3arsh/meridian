@@ -31,7 +31,8 @@
     "probe:sandbox": "tsx scripts/probe-paypal-assumptions.ts",
     "agent:run": "tsx scripts/agent-run.ts",
     "agent:record": "tsx scripts/agent-record.ts",
-    "agent:scenarios": "tsx scripts/agent-scenarios.ts"
+    "agent:scenarios": "tsx scripts/agent-scenarios.ts",
+    "seed:hosted": "tsx scripts/seed-hosted.ts"
   },
   "keywords": [
     "paypal",
@@ -41,7 +42,10 @@
     "invoicing"
   ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "compression": "1.8.2",
