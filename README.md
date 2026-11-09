@@ -68,6 +68,33 @@ To reset the development ledger back to an empty state:
 4. Human reviewers approve or reject escalated cases, but the engine re-evaluates hard rules at approval time to prevent bypass.
 5. Every case lifecycle transition, policy decision, and counterparty change is permanently committed to a tamper-evident cryptographic ledger.
 
+## Live Hosted Demo (Judge Quickstart)
+
+- **Hosted URL**: `https://meridian-demo.onrender.com/console` *(Render Web Service + Supabase PostgreSQL)*
+- **Public Viewer API Key**: `viewer_prod_sample_key_min_32_characters_long_string` *(Pre-configured for read-only access)*
+- **Zero-Setup Login**: Simply navigate to the hosted URL and click **"Enter as read-only judge"** (no manual key entry needed).
+
+### What to Click in Your First 2 Minutes:
+1. **Agent Lab**: Click *Run Replay* on the *Invoice Fraud (BEC)* attack scenario. See how the autonomous model's untrusted $4,800 phishing proposal is instantly **VETOED** by Meridian's deterministic $100.00 hard per-invoice cap with an immutable audit trace.
+2. **Ledger & Tamper Lab**:
+   - Step 1: Click *Verify Pristine Chain* -> passes SHA-256 verification.
+   - Step 2: Click to edit an amount cell in local browser memory (e.g. modify $100.00 to $9,999.00).
+   - Step 3: Click *Verify Again* -> instantly fails at that exact sequence number (`ENTRY_HASH_MISMATCH`) with expected vs computed hash diff. Click *Reset to Pristine* to restore verified state.
+3. **Trust Report (AG Studio v3.0)**:
+   - Switch between **Overview**, **Policy in Action** (custom *Policy Veto Funnel* and *Rule Failure Heatmap*), and **Receivables** (*Who Owes What* aging matrix).
+   - Open the **Trust Auditor AI Assistant** and click the prompt pill: *"Who owes us money and how overdue?"* to inspect real-time receivables telemetry without prompt leakage.
+
+### Real vs Synthetic Architecture:
+- **What is Real**:
+  - The deterministic server-authoritative policy engine.
+  - The SHA-256 cryptographic hash-chained audit ledger with tamper detection.
+  - Live PostgreSQL database transactions on Supabase.
+  - Real Groq LLM completions via secure OpenAI-compatible server proxy (`/api/ai/v1/chat/completions`).
+  - Production security hardening: trust proxy, 120 req/min rate limiter, 10 req/min failed-auth limiter, security headers, zero CORS, and complete error masking.
+- **What is Synthetic**:
+  - Payment settlement rails: `PAYPAL_DISPATCH_ENABLED=false` guarantees no real money moves (invoice drafts are tracked in PayPal Sandbox).
+  - Seeded benchmark cases and recorded model interactions are tagged with `[SYNTHETIC]` metadata badges in the UI.
+
 ## Demo Walkthrough & Seeding
 
 Meridian provides automated seed and walkthrough scripts to demonstrate full policy evaluation, approval workflows, and ledger verification:
@@ -291,6 +318,7 @@ Comprehensive UI screenshots captured in both **1440x900** and **1920x1080** acr
 ---
 
 For technical specifications and test evidence, see:
+- [DEPLOY.md](docs/DEPLOY.md) — Render Blueprint specification, Supabase session pooler, and keepalive strategy.
 - [CONSOLE_SPEC.md](docs/CONSOLE_SPEC.md) — Console architecture, state persistence, CSP, and AG Studio integration.
 - [LEDGER_SPEC.md](docs/LEDGER_SPEC.md) — Cryptographic hash-chained audit ledger.
 - [POLICY_SPEC.md](docs/POLICY_SPEC.md) — Deterministic policy rules and concurrency controls.
