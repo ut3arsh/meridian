@@ -25,14 +25,14 @@ healthRouter.get('/live', (_req: Request, res: Response) => {
 healthRouter.get('/health', async (_req: Request, res: Response) => {
   try {
     const latestRow = await prisma.auditLedgerEntry.findFirst({
-      select: { sequenceNum: true, entryHash: true },
+      select: { sequenceNum: true, currentHash: true },
       orderBy: { sequenceNum: 'desc' },
     });
 
     res.status(200).json({
       status: 'ok',
       db: 'up',
-      latestLedgerSequence: latestRow?.sequenceNum ?? 0,
+      latestLedgerSequence: latestRow?.sequenceNum ? Number(latestRow.sequenceNum) : 0,
       timestamp: new Date().toISOString(),
     });
   } catch {
