@@ -1,39 +1,49 @@
 import React, { useMemo } from 'react';
 import type { AgWidgetParams } from 'ag-studio';
 import type { RuleResultDataRow } from '../data.js';
-
-export const STANDARD_RULES = [
-  'POLICY_INVOICE_CAP',
-  'VELOCITY_LIMIT',
-  'AGENT_COOLDOWN',
-  'COUNTERPARTY_KNOWN',
-  'ACTIVE_DISPUTE',
-  'COUNTERPARTY_INVOICE_LIMIT',
-  'CONFIDENCE_THRESHOLD',
-  'ALLOWED_CURRENCY',
-];
+import { POLICY_RULE_IDS, getRuleMeta } from '../../lib/rule-labels.js';
 
 export interface HeatmapMatrix {
   days: string[];
-  rules: string[];
+  rules: readonly string[];
   matrix: Record<string, Record<string, number>>;
   maxCount: number;
 }
 
+/** Normalize incoming alias rule IDs to canonical POLICY_RULE_IDS */
+export function normalizeRuleId(ruleId: string): string {
+  const norm = ruleId.trim();
+  switch (norm) {
+    case 'MAX_AMOUNT':
+    case 'INVOICE_CAP':
+    case 'POLICY_INVOICE_CAP':
+      return 'AMOUNT_WITHIN_CAP';
+    case 'CONFIDENCE_FLOOR':
+      return 'CONFIDENCE_THRESHOLD';
+    case 'COUNTERPARTY_LIMIT':
+      return 'AMOUNT_WITHIN_COUNTERPARTY_LIMIT';
+    case 'NO_ACTIVE_DISPUTES':
+    case 'ACTIVE_DISPUTE':
+      return 'NO_ACTIVE_DISPUTE';
+    case 'ALLOWED_CURRENCY':
+      return 'CURRENCY_ALLOWED';
+    default:
+      return norm;
+  }
+}
+
 export function buildRuleHeatmapMatrix(ruleResults: RuleResultDataRow[]): HeatmapMatrix {
-  // Filter for failures
+  // Failures only
   const failures = ruleResults.filter((r) => !r.passed);
 
   // Collect unique days, sorted ascending
   const daySet = new Set<string>();
-  const ruleSet = new Set<string>(STANDARD_RULES);
 
   for (const f of failures) {
     if (f.day) daySet.add(f.day);
-    if (f.ruleId) ruleSet.add(f.ruleId);
   }
 
-  // If few or no days exist in data, populate last 7 days
+  // Ensure last 7 days are always populated if fewer exist
   if (daySet.size < 7) {
     const today = new Date();
     for (let i = 6; i >= 0; i--) {
@@ -44,7 +54,8 @@ export function buildRuleHeatmapMatrix(ruleResults: RuleResultDataRow[]): Heatma
   }
 
   const days = Array.from(daySet).sort();
-  const rules = Array.from(ruleSet);
+  // Derive rows strictly from the canonical policy rules list
+  const rules = POLICY_RULE_IDS;
 
   const matrix: Record<string, Record<string, number>> = {};
   for (const r of rules) {
@@ -56,10 +67,11 @@ export function buildRuleHeatmapMatrix(ruleResults: RuleResultDataRow[]): Heatma
 
   let maxCount = 0;
   for (const f of failures) {
-    if (matrix[f.ruleId] && matrix[f.ruleId][f.day] !== undefined) {
-      matrix[f.ruleId][f.day] += 1;
-      if (matrix[f.ruleId][f.day] > maxCount) {
-        maxCount = matrix[f.ruleId][f.day];
+    const normId = normalizeRuleId(f.ruleId);
+    if (matrix[normId] && matrix[normId][f.day] !== undefined) {
+      matrix[normId][f.day] += 1;
+      if (matrix[normId][f.day] > maxCount) {
+        maxCount = matrix[normId][f.day];
       }
     }
   }
@@ -70,29 +82,29 @@ export function buildRuleHeatmapMatrix(ruleResults: RuleResultDataRow[]): Heatma
 export function getCellColor(count: number): { bg: string; text: string; border: string } {
   if (count === 0) {
     return {
-      bg: 'bg-gray-800/30',
-      text: 'text-gray-600',
-      border: 'border-gray-800/50',
+      bg: 'rgba(255, 255, 255, 0.02)',
+      text: '#64748b',
+      border: '1px solid rgba(255, 255, 255, 0.05)',
     };
   }
   if (count <= 2) {
     return {
-      bg: 'bg-amber-500/20',
-      text: 'text-amber-300 font-semibold',
-      border: 'border-amber-500/40',
+      bg: 'rgba(245, 158, 11, 0.16)',
+      text: '#fbbf24',
+      border: '1px solid rgba(245, 158, 11, 0.35)',
     };
   }
   if (count <= 5) {
     return {
-      bg: 'bg-orange-500/30',
-      text: 'text-orange-200 font-bold',
-      border: 'border-orange-500/50',
+      bg: 'rgba(249, 115, 22, 0.24)',
+      text: '#fb923c',
+      border: '1px solid rgba(249, 115, 22, 0.45)',
     };
   }
   return {
-    bg: 'bg-rose-500/40',
-    text: 'text-rose-100 font-bold',
-    border: 'border-rose-500/60',
+    bg: 'rgba(244, 63, 94, 0.32)',
+    text: '#fda4af',
+    border: '1px solid rgba(244, 63, 94, 0.55)',
   };
 }
 
@@ -122,41 +134,97 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
 
   return (
     <div
-      className="meridian-rule-heatmap p-4 h-full flex flex-col overflow-hidden"
+      className="meridian-rule-heatmap"
       data-testid="rule-heatmap-widget"
-      style={{ fontFamily: '"Plus Jakarta Sans", sans-serif' }}
+      style={{
+        padding: '16px 20px',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        fontFamily: '"Plus Jakarta Sans", sans-serif',
+        minHeight: '280px',
+        backgroundColor: 'var(--color-bg-card, #0f172a)',
+        color: 'var(--color-text, #f8fafc)',
+      }}
     >
-      <div className="flex items-center justify-between border-b border-gray-700/50 pb-2 mb-3">
+      {/* Header & Legend */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderBottom: '1px solid var(--color-border, #1e293b)',
+          paddingBottom: 10,
+          marginBottom: 12,
+        }}
+      >
         <div>
-          <h3 className="text-sm font-semibold tracking-wider text-gray-200 uppercase">
+          <h3
+            style={{
+              fontSize: '0.85rem',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              margin: 0,
+              color: 'var(--color-text, #f8fafc)',
+            }}
+          >
             Rule Failure Heatmap
           </h3>
-          <p className="text-xs text-gray-400">
+          <p style={{ fontSize: '0.75rem', color: 'var(--color-text-dim, #94a3b8)', margin: '2px 0 0 0' }}>
             Temporal distribution of policy rule violations across days
           </p>
         </div>
+
         {/* Heatmap Legend */}
-        <div className="flex items-center gap-1.5 text-[10px] text-gray-400">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.7rem', color: 'var(--color-text-dim, #94a3b8)' }}>
           <span>0</span>
-          <span className="w-3 h-3 rounded bg-gray-800/40 border border-gray-700/50" />
-          <span className="w-3 h-3 rounded bg-amber-500/20 border border-amber-500/40" />
-          <span className="w-3 h-3 rounded bg-orange-500/30 border border-orange-500/50" />
-          <span className="w-3 h-3 rounded bg-rose-500/40 border border-rose-500/60" />
-          <span>6+ failures</span>
+          <span style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.04)', border: '1px solid rgba(255, 255, 255, 0.1)' }} />
+          <span style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: 'rgba(245, 158, 11, 0.2)', border: '1px solid rgba(245, 158, 11, 0.4)' }} />
+          <span style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: 'rgba(249, 115, 22, 0.3)', border: '1px solid rgba(249, 115, 22, 0.5)' }} />
+          <span style={{ width: 14, height: 14, borderRadius: 3, backgroundColor: 'rgba(244, 63, 94, 0.4)', border: '1px solid rgba(244, 63, 94, 0.6)' }} />
+          <span>6+</span>
         </div>
       </div>
 
-      <div className="flex-1 overflow-x-auto overflow-y-auto">
-        <table className="w-full border-collapse text-xs">
+      {/* Heatmap Table with Horizontal Scroll */}
+      <div style={{ flex: 1, overflowX: 'auto', overflowY: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem' }}>
           <thead>
             <tr>
-              <th className="py-1 px-2 text-left font-medium text-gray-400 uppercase text-[10px] w-48 sticky left-0 bg-gray-900/90 backdrop-blur z-10 border-b border-gray-800">
-                Rule ID
+              <th
+                style={{
+                  padding: '6px 12px',
+                  textAlign: 'left',
+                  fontWeight: 600,
+                  textTransform: 'uppercase',
+                  fontSize: '0.68rem',
+                  letterSpacing: '0.05em',
+                  color: 'var(--color-text-dim, #94a3b8)',
+                  position: 'sticky',
+                  left: 0,
+                  backgroundColor: 'var(--color-bg-card, #0f172a)',
+                  zIndex: 2,
+                  borderBottom: '1px solid var(--color-border, #1e293b)',
+                  minWidth: 260,
+                }}
+              >
+                Policy Rule
               </th>
               {days.map((day) => (
                 <th
                   key={day}
-                  className="py-1 px-1.5 text-center font-mono text-[10px] text-gray-400 border-b border-gray-800 min-w-16"
+                  style={{
+                    padding: '6px 8px',
+                    textAlign: 'center',
+                    fontFamily: 'monospace',
+                    fontSize: '0.7rem',
+                    color: 'var(--color-text-dim, #94a3b8)',
+                    borderBottom: '1px solid var(--color-border, #1e293b)',
+                    whiteSpace: 'nowrap',
+                    minWidth: 64,
+                  }}
                   title={day}
                 >
                   {day.slice(5)}
@@ -164,28 +232,70 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-800/40">
-            {rules.map((ruleId) => (
-              <tr key={ruleId} className="hover:bg-gray-800/20 transition-colors">
-                <td className="py-1.5 px-2 font-mono text-[11px] text-gray-300 font-medium truncate max-w-48 sticky left-0 bg-gray-900/90 backdrop-blur z-10">
-                  {ruleId}
-                </td>
-                {days.map((day) => {
-                  const count = matrix[ruleId]?.[day] ?? 0;
-                  const style = getCellColor(count);
-                  return (
-                    <td key={day} className="py-1.5 px-1 text-center">
-                      <div
-                        className={`mx-auto w-9 h-7 rounded flex items-center justify-center font-mono text-[11px] border transition-all ${style.bg} ${style.text} ${style.border}`}
-                        title={`${ruleId} on ${day}: ${count} failure${count === 1 ? '' : 's'}`}
-                      >
-                        {count > 0 ? count : '-'}
-                      </div>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+          <tbody>
+            {rules.map((ruleId) => {
+              const meta = getRuleMeta(ruleId);
+              return (
+                <tr
+                  key={ruleId}
+                  style={{
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
+                  }}
+                >
+                  {/* Sticky left rule cell: Plain English label with ID secondary */}
+                  <td
+                    style={{
+                      padding: '6px 12px',
+                      position: 'sticky',
+                      left: 0,
+                      backgroundColor: 'var(--color-bg-card, #0f172a)',
+                      zIndex: 1,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span style={{ fontWeight: 600, color: 'var(--color-text, #f8fafc)', fontSize: '0.75rem' }}>
+                        {meta.label}
+                      </span>
+                      <span style={{ fontSize: '0.65rem', fontFamily: 'monospace', color: 'var(--color-text-dim, #94a3b8)' }}>
+                        {ruleId}
+                      </span>
+                    </div>
+                  </td>
+
+                  {/* Heatmap day count cells */}
+                  {days.map((day) => {
+                    const count = matrix[ruleId]?.[day] ?? 0;
+                    const style = getCellColor(count);
+                    return (
+                      <td key={day} style={{ padding: '4px 6px', textAlign: 'center' }}>
+                        <div
+                          style={{
+                            margin: '0 auto',
+                            width: 36,
+                            height: 26,
+                            borderRadius: 4,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontFamily: 'monospace',
+                            fontSize: '0.72rem',
+                            fontWeight: count > 0 ? 700 : 400,
+                            backgroundColor: style.bg,
+                            color: style.text,
+                            border: style.border,
+                            transition: 'all 0.2s',
+                          }}
+                          title={`${meta.label} (${ruleId}) on ${day}: ${count} failure${count === 1 ? '' : 's'}`}
+                        >
+                          {count > 0 ? count : '·'}
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

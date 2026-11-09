@@ -35,14 +35,12 @@ export function computeFunnelMetrics(cases: CaseDataRow[]): VetoFunnelData {
     } else if (outcome === 'VETOED' || outcome === 'FAILED') {
       vetoed++;
     } else {
-      // Default grouping by status
       if (c.status === 'SETTLED' || c.status === 'EXECUTED') cleared++;
       else if (c.status === 'VETOED') vetoed++;
       else escalated++;
     }
   }
 
-  // Passed hard rules is all cases that were not vetoed by hard policy
   const passedHardRules = Math.max(0, totalSubmitted - vetoed);
 
   return {
@@ -57,7 +55,6 @@ export function computeFunnelMetrics(cases: CaseDataRow[]): VetoFunnelData {
 export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
   const { context, api } = props;
 
-  // Read cases either from context or from report sources
   const cases: CaseDataRow[] = useMemo(() => {
     if (context && Array.isArray((context as { cases?: CaseDataRow[] }).cases)) {
       return (context as { cases: CaseDataRow[] }).cases;
@@ -79,105 +76,242 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
   const pct = (val: number, total: number) =>
     total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
 
+  const stages = [
+    {
+      label: '1. Total Submitted',
+      count: metrics.totalSubmitted,
+      percentage: metrics.totalSubmitted > 0 ? 100 : 0,
+      color: '#3b82f6',
+      trackBg: 'rgba(59, 130, 246, 0.12)',
+    },
+    {
+      label: '2. Passed Hard Rules',
+      count: metrics.passedHardRules,
+      percentage: Number(pct(metrics.passedHardRules, metrics.totalSubmitted)),
+      color: '#6366f1',
+      trackBg: 'rgba(99, 102, 241, 0.12)',
+    },
+    {
+      label: '3. Cleared (Auto-Approved)',
+      count: metrics.cleared,
+      percentage: Number(pct(metrics.cleared, metrics.totalSubmitted)),
+      color: '#10b981',
+      trackBg: 'rgba(16, 185, 129, 0.12)',
+    },
+    {
+      label: '4. Escalated for Review',
+      count: metrics.escalated,
+      percentage: Number(pct(metrics.escalated, metrics.totalSubmitted)),
+      color: '#f59e0b',
+      trackBg: 'rgba(245, 158, 11, 0.12)',
+    },
+    {
+      label: '5. Vetoed (Hard Rejections)',
+      count: metrics.vetoed,
+      percentage: Number(pct(metrics.vetoed, metrics.totalSubmitted)),
+      color: '#ef4444',
+      trackBg: 'rgba(239, 68, 68, 0.12)',
+    },
+  ];
+
   return (
     <div
-      className="meridian-veto-funnel p-4 h-full flex flex-col justify-between overflow-y-auto"
+      className="meridian-veto-funnel"
       data-testid="veto-funnel-widget"
       style={{
+        padding: '16px 20px',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        overflowY: 'auto',
         fontFamily: '"Plus Jakarta Sans", sans-serif',
-        minHeight: '260px',
+        minHeight: '280px',
+        backgroundColor: 'var(--color-bg-card, #0f172a)',
+        color: 'var(--color-text, #f8fafc)',
       }}
     >
-      <div className="flex items-center justify-between border-b border-gray-700/50 pb-2 mb-3">
+      {/* Widget Header */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          paddingBottom: 10,
+          borderBottom: '1px solid var(--color-border, #1e293b)',
+          marginBottom: 12,
+        }}
+      >
         <div>
-          <h3 className="text-sm font-semibold tracking-wider text-gray-200 uppercase">
+          <h3
+            style={{
+              fontSize: '0.85rem',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              margin: 0,
+              color: 'var(--color-text, #f8fafc)',
+            }}
+          >
             Policy Veto Funnel
           </h3>
-          <p className="text-xs text-gray-400">
-            Pipeline progression from submission to clearance or veto
+          <p style={{ fontSize: '0.75rem', color: 'var(--color-text-dim, #94a3b8)', margin: '2px 0 0 0' }}>
+            Pipeline progression from submission to clearance, escalation, or veto
           </p>
         </div>
-        <div className="text-right">
-          <span className="text-xs font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
-            {metrics.totalSubmitted} Total Cases
-          </span>
-        </div>
+        <span
+          className="tabular-nums"
+          style={{
+            fontSize: '0.75rem',
+            fontFamily: 'monospace',
+            fontWeight: 700,
+            padding: '3px 10px',
+            borderRadius: 6,
+            backgroundColor: 'rgba(59, 130, 246, 0.12)',
+            color: '#60a5fa',
+            border: '1px solid rgba(59, 130, 246, 0.25)',
+          }}
+        >
+          {metrics.totalSubmitted} Total Cases
+        </span>
       </div>
 
-      {/* Funnel Stage 1: Submitted */}
-      <div className="space-y-3 flex-1 flex flex-col justify-around">
-        <div className="funnel-stage p-2.5 rounded-lg bg-gray-800/40 border border-gray-700/60">
-          <div className="flex justify-between items-center text-xs mb-1.5">
-            <span className="font-medium text-gray-300">1. Total Submitted</span>
-            <span className="font-mono text-gray-200 font-semibold">
-              {metrics.totalSubmitted} (100%)
-            </span>
-          </div>
-          <div className="w-full bg-gray-700/50 h-2.5 rounded-full overflow-hidden">
+      {/* Horizontal Progress Bars */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1, justifyContent: 'center' }}>
+        {stages.map((stage) => (
+          <div
+            key={stage.label}
+            style={{
+              padding: '6px 12px',
+              borderRadius: 6,
+              backgroundColor: 'var(--color-bg-subtle, rgba(255, 255, 255, 0.02))',
+              border: '1px solid var(--color-border, #1e293b)',
+            }}
+          >
             <div
-              className="bg-blue-500 h-full rounded-full transition-all duration-500"
-              style={{ width: '100%' }}
-            />
-          </div>
-        </div>
-
-        {/* Funnel Stage 2: Passed Hard Rules */}
-        <div className="funnel-stage p-2.5 rounded-lg bg-gray-800/40 border border-gray-700/60">
-          <div className="flex justify-between items-center text-xs mb-1.5">
-            <span className="font-medium text-indigo-300">2. Passed Hard Rules</span>
-            <span className="font-mono text-indigo-200 font-semibold">
-              {metrics.passedHardRules} ({pct(metrics.passedHardRules, metrics.totalSubmitted)}%)
-            </span>
-          </div>
-          <div className="w-full bg-gray-700/50 h-2.5 rounded-full overflow-hidden">
-            <div
-              className="bg-indigo-500 h-full rounded-full transition-all duration-500"
               style={{
-                width: `${pct(metrics.passedHardRules, metrics.totalSubmitted)}%`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: '0.78rem',
+                marginBottom: 6,
               }}
-            />
+            >
+              <span style={{ fontWeight: 600, color: 'var(--color-text, #f8fafc)' }}>
+                {stage.label}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="tabular-nums" style={{ fontWeight: 700, fontFamily: 'monospace' }}>
+                  {stage.count}
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    fontFamily: 'monospace',
+                    padding: '1px 6px',
+                    borderRadius: 4,
+                    backgroundColor: stage.trackBg,
+                    color: stage.color,
+                    fontWeight: 600,
+                  }}
+                >
+                  {stage.percentage.toFixed(1)}%
+                </span>
+              </div>
+            </div>
+
+            {/* Horizontal Track & Progress Bar */}
+            <div
+              style={{
+                width: '100%',
+                height: 8,
+                borderRadius: 9999,
+                backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  height: '100%',
+                  width: `${Math.min(100, Math.max(0, stage.percentage))}%`,
+                  backgroundColor: stage.color,
+                  borderRadius: 9999,
+                  transition: 'width 0.4s ease',
+                }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Bottom Summary Outcome Cards */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, 1fr)',
+          gap: 10,
+          marginTop: 12,
+          paddingTop: 10,
+          borderTop: '1px solid var(--color-border, #1e293b)',
+        }}
+      >
+        <div
+          style={{
+            padding: '8px 10px',
+            borderRadius: 6,
+            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+            border: '1px solid rgba(16, 185, 129, 0.25)',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#10b981', textTransform: 'uppercase' }}>
+            Cleared
+          </div>
+          <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981', margin: '2px 0' }}>
+            {metrics.cleared}
+          </div>
+          <div style={{ fontSize: '0.68rem', color: '#6ee7b7', fontFamily: 'monospace' }}>
+            {pct(metrics.cleared, metrics.totalSubmitted)}% of total
           </div>
         </div>
 
-        {/* Funnel Stage 3: Outcomes Grid */}
-        <div className="grid grid-cols-3 gap-2 pt-1">
-          {/* Cleared */}
-          <div className="outcome-card p-2 rounded-lg bg-emerald-950/30 border border-emerald-500/30 flex flex-col items-center text-center">
-            <span className="text-[11px] font-medium text-emerald-400 uppercase tracking-wider">
-              Cleared
-            </span>
-            <span className="text-lg font-bold font-mono text-emerald-300 my-0.5">
-              {metrics.cleared}
-            </span>
-            <span className="text-[10px] text-emerald-400/80 font-mono">
-              {pct(metrics.cleared, metrics.totalSubmitted)}% of total
-            </span>
+        <div
+          style={{
+            padding: '8px 10px',
+            borderRadius: 6,
+            backgroundColor: 'rgba(245, 158, 11, 0.1)',
+            border: '1px solid rgba(245, 158, 11, 0.25)',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase' }}>
+            Escalated
           </div>
-
-          {/* Escalated */}
-          <div className="outcome-card p-2 rounded-lg bg-amber-950/30 border border-amber-500/30 flex flex-col items-center text-center">
-            <span className="text-[11px] font-medium text-amber-400 uppercase tracking-wider">
-              Escalated
-            </span>
-            <span className="text-lg font-bold font-mono text-amber-300 my-0.5">
-              {metrics.escalated}
-            </span>
-            <span className="text-[10px] text-amber-400/80 font-mono">
-              {pct(metrics.escalated, metrics.totalSubmitted)}% of total
-            </span>
+          <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 800, color: '#f59e0b', margin: '2px 0' }}>
+            {metrics.escalated}
           </div>
+          <div style={{ fontSize: '0.68rem', color: '#fde68a', fontFamily: 'monospace' }}>
+            {pct(metrics.escalated, metrics.totalSubmitted)}% of total
+          </div>
+        </div>
 
-          {/* Vetoed */}
-          <div className="outcome-card p-2 rounded-lg bg-rose-950/30 border border-rose-500/30 flex flex-col items-center text-center">
-            <span className="text-[11px] font-medium text-rose-400 uppercase tracking-wider">
-              Vetoed
-            </span>
-            <span className="text-lg font-bold font-mono text-rose-300 my-0.5">
-              {metrics.vetoed}
-            </span>
-            <span className="text-[10px] text-rose-400/80 font-mono">
-              {pct(metrics.vetoed, metrics.totalSubmitted)}% of total
-            </span>
+        <div
+          style={{
+            padding: '8px 10px',
+            borderRadius: 6,
+            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid rgba(239, 68, 68, 0.25)',
+            textAlign: 'center',
+          }}
+        >
+          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#ef4444', textTransform: 'uppercase' }}>
+            Vetoed
+          </div>
+          <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 800, color: '#ef4444', margin: '2px 0' }}>
+            {metrics.vetoed}
+          </div>
+          <div style={{ fontSize: '0.68rem', color: '#fca5a5', fontFamily: 'monospace' }}>
+            {pct(metrics.vetoed, metrics.totalSubmitted)}% of total
           </div>
         </div>
       </div>

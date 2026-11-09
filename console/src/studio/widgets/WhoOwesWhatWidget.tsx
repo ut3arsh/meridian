@@ -7,18 +7,24 @@ export function getAgingBucketBadge(bucket: '0-7 days' | '8-30 days' | '31+ days
     case '0-7 days':
       return {
         label: '0-7d Current',
-        bg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+        bg: 'rgba(16, 185, 129, 0.12)',
+        text: '#34d399',
+        border: '1px solid rgba(16, 185, 129, 0.3)',
       };
     case '8-30 days':
       return {
         label: '8-30d Aging',
-        bg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
+        bg: 'rgba(245, 158, 11, 0.12)',
+        text: '#fbbf24',
+        border: '1px solid rgba(245, 158, 11, 0.3)',
       };
     case '31+ days':
     default:
       return {
         label: '31d+ Critical',
-        bg: 'bg-rose-500/10 text-rose-400 border-rose-500/30',
+        bg: 'rgba(244, 63, 94, 0.12)',
+        text: '#fb7185',
+        border: '1px solid rgba(244, 63, 94, 0.3)',
       };
   }
 }
@@ -61,111 +67,243 @@ export const WhoOwesWhatWidget: React.FC<AgWidgetParams> = (props) => {
 
   return (
     <div
-      className="meridian-who-owes-what p-4 h-full flex flex-col overflow-hidden"
+      className="meridian-who-owes-what"
       data-testid="who-owes-what-widget"
-      style={{ fontFamily: '"Plus Jakarta Sans", sans-serif' }}
+      style={{
+        padding: '16px 20px',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        fontFamily: '"Plus Jakarta Sans", sans-serif',
+        minHeight: '280px',
+        backgroundColor: 'var(--color-bg-card, #0f172a)',
+        color: 'var(--color-text, #f8fafc)',
+      }}
     >
-      <div className="flex flex-wrap items-center justify-between border-b border-gray-700/50 pb-2 mb-3 gap-2">
+      {/* Widget Header & Filter Input */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderBottom: '1px solid var(--color-border, #1e293b)',
+          paddingBottom: 12,
+          marginBottom: 12,
+          gap: 12,
+        }}
+      >
         <div>
-          <h3 className="text-sm font-semibold tracking-wider text-gray-200 uppercase">
+          <h3
+            style={{
+              fontSize: '0.85rem',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              margin: 0,
+              color: 'var(--color-text, #f8fafc)',
+            }}
+          >
             Who Owes What (Receivables Aging)
           </h3>
-          <p className="text-xs text-gray-400">
+          <p style={{ fontSize: '0.75rem', color: 'var(--color-text-dim, #94a3b8)', margin: '2px 0 0 0' }}>
             Per-counterparty exposure, invoice aging, and dispute flags
           </p>
         </div>
-        <div className="flex items-center gap-3">
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          {/* Styled Filter Input */}
           <input
             type="text"
+            data-testid="receivables-filter-input"
             placeholder="Filter counterparty..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="text-xs px-2.5 py-1 rounded bg-gray-800 border border-gray-700 text-gray-200 placeholder-gray-500 focus:outline-none focus:border-blue-500"
+            style={{
+              fontSize: '0.75rem',
+              padding: '6px 12px',
+              borderRadius: 6,
+              backgroundColor: 'var(--color-bg-subtle, rgba(255, 255, 255, 0.04))',
+              border: '1px solid var(--color-border, #334155)',
+              color: 'var(--color-text, #f8fafc)',
+              outline: 'none',
+              width: '180px',
+              transition: 'border-color 0.2s',
+            }}
           />
-          <div className="text-right">
-            <span className="text-xs font-mono font-semibold text-emerald-400">
-              ${totalOwed.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Total
+
+          {/* Total in Large Tabular Numerals */}
+          <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+            <span style={{ fontSize: '0.68rem', textTransform: 'uppercase', color: 'var(--color-text-dim, #94a3b8)', letterSpacing: '0.05em' }}>
+              Total Outstanding
+            </span>
+            <span
+              data-testid="total-receivables-amount"
+              style={{
+                fontFamily: 'monospace',
+                fontVariantNumeric: 'tabular-nums',
+                fontSize: '1.35rem',
+                fontWeight: 800,
+                color: '#10b981',
+                lineHeight: 1.1,
+              }}
+            >
+              ${totalOwed.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
         </div>
       </div>
 
+      {/* Content Area */}
       {filtered.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center text-xs text-gray-500 italic">
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '0.8rem',
+            color: 'var(--color-text-dim, #94a3b8)',
+            fontStyle: 'italic',
+          }}
+        >
           No receivables match the filter.
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto pr-1">
-          <table className="w-full text-left border-collapse text-xs">
+        <div style={{ flex: 1, overflowY: 'auto', overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem', textAlign: 'left' }}>
             <thead>
-              <tr className="border-b border-gray-800 text-gray-400 uppercase text-[10px] tracking-wider">
-                <th className="py-1.5 px-2 font-medium">Counterparty</th>
-                <th className="py-1.5 px-2 font-medium text-right">Owed Amount</th>
-                <th className="py-1.5 px-2 font-medium text-center">Open Invoices</th>
-                <th className="py-1.5 px-2 font-medium text-center">Oldest Age</th>
-                <th className="py-1.5 px-2 font-medium text-center">Aging Bucket</th>
-                <th className="py-1.5 px-2 font-medium text-center">Flags</th>
+              <tr
+                style={{
+                  borderBottom: '1px solid var(--color-border, #1e293b)',
+                  color: 'var(--color-text-dim, #94a3b8)',
+                  textTransform: 'uppercase',
+                  fontSize: '0.68rem',
+                  letterSpacing: '0.05em',
+                }}
+              >
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Counterparty</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Owed Amount</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Invoices</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Oldest Age</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Aging Bucket</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Classification</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-800/60">
-              {filtered.map((r) => {
+            <tbody>
+              {filtered.map((r, idx) => {
                 const badge = getAgingBucketBadge(r.agingBucket);
+                const isEven = idx % 2 === 0;
                 return (
                   <tr
                     key={r.counterpartyEmail}
-                    className="hover:bg-gray-800/30 transition-colors"
+                    style={{
+                      borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
+                      backgroundColor: isEven ? 'transparent' : 'rgba(255, 255, 255, 0.015)',
+                    }}
                   >
-                    <td className="py-2 px-2">
-                      <div className="font-medium text-gray-200">
+                    <td style={{ padding: '8px 10px' }}>
+                      <div style={{ fontWeight: 600, color: 'var(--color-text, #f8fafc)' }}>
                         {r.counterpartyName}
                       </div>
-                      <div className="text-[10px] font-mono text-gray-400">
+                      <div style={{ fontSize: '0.7rem', fontFamily: 'monospace', color: 'var(--color-text-dim, #94a3b8)' }}>
                         {r.counterpartyEmail}
                       </div>
                     </td>
-                    <td className="py-2 px-2 text-right font-mono font-semibold text-gray-100">
+                    <td
+                      style={{
+                        padding: '8px 10px',
+                        textAlign: 'right',
+                        fontFamily: 'monospace',
+                        fontVariantNumeric: 'tabular-nums',
+                        fontWeight: 700,
+                        color: 'var(--color-text, #f8fafc)',
+                      }}
+                    >
                       ${r.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
-                    <td className="py-2 px-2 text-center font-mono text-gray-300">
+                    <td style={{ padding: '8px 10px', textAlign: 'center', fontFamily: 'monospace' }}>
                       {r.caseCount}
                     </td>
-                    <td className="py-2 px-2 text-center font-mono text-gray-300">
+                    <td style={{ padding: '8px 10px', textAlign: 'center', fontFamily: 'monospace', color: 'var(--color-text-dim, #94a3b8)' }}>
                       {r.oldestAgeDays}d
                     </td>
-                    <td className="py-2 px-2 text-center">
+                    <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                       <span
-                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-mono font-medium border ${badge.bg}`}
+                        style={{
+                          display: 'inline-block',
+                          padding: '3px 8px',
+                          borderRadius: 4,
+                          fontSize: '0.7rem',
+                          fontFamily: 'monospace',
+                          fontWeight: 600,
+                          backgroundColor: badge.bg,
+                          color: badge.text,
+                          border: badge.border,
+                        }}
                       >
                         {badge.label}
                       </span>
                     </td>
-                    <td className="py-2 px-2 text-center space-x-1 whitespace-nowrap">
-                      {r.synthetic && (
-                        <span
-                          data-testid="synthetic-badge"
-                          className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/40"
-                          title="Synthetic test or demo seed invoice"
-                        >
-                          SYNTHETIC
-                        </span>
-                      )}
-                      {r.hasActiveDispute && (
-                        <span
-                          className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-500/20 text-red-300 border border-red-500/40"
-                          title="Counterparty has an active dispute"
-                        >
-                          DISPUTE
-                        </span>
-                      )}
-                      {!r.synthetic && (
-                        <span
-                          data-testid="real-badge"
-                          className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                          title="Real PayPal sandbox executed invoice"
-                        >
-                          REAL
-                        </span>
-                      )}
+                    <td style={{ padding: '8px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        {r.synthetic ? (
+                          <span
+                            data-testid="synthetic-badge"
+                            style={{
+                              display: 'inline-block',
+                              padding: '2px 7px',
+                              borderRadius: 4,
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              fontFamily: 'monospace',
+                              backgroundColor: 'rgba(168, 85, 247, 0.15)',
+                              color: '#c084fc',
+                              border: '1px solid rgba(168, 85, 247, 0.35)',
+                            }}
+                            title="Synthetic test or demo seed invoice"
+                          >
+                            SYNTHETIC
+                          </span>
+                        ) : (
+                          <span
+                            data-testid="real-badge"
+                            style={{
+                              display: 'inline-block',
+                              padding: '2px 7px',
+                              borderRadius: 4,
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              fontFamily: 'monospace',
+                              backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                              color: '#34d399',
+                              border: '1px solid rgba(16, 185, 129, 0.35)',
+                            }}
+                            title="Real PayPal sandbox executed invoice"
+                          >
+                            REAL
+                          </span>
+                        )}
+                        {r.hasActiveDispute && (
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              padding: '2px 7px',
+                              borderRadius: 4,
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              fontFamily: 'monospace',
+                              backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                              color: '#f87171',
+                              border: '1px solid rgba(239, 68, 68, 0.35)',
+                            }}
+                            title="Counterparty has an active dispute"
+                          >
+                            DISPUTE
+                          </span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

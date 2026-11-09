@@ -154,7 +154,7 @@ describe('AG Studio Custom Widgets', () => {
         caseId: 'c1',
         createdAt: '2026-10-24T05:00:00Z',
         agentId: 'a1',
-        ruleId: 'MAX_AMOUNT',
+        ruleId: 'AMOUNT_WITHIN_CAP',
         kind: 'HARD',
         passed: false,
         day: '2026-10-24',
@@ -163,7 +163,7 @@ describe('AG Studio Custom Widgets', () => {
         caseId: 'c2',
         createdAt: '2026-10-24T06:00:00Z',
         agentId: 'a1',
-        ruleId: 'MAX_AMOUNT',
+        ruleId: 'AMOUNT_WITHIN_CAP',
         kind: 'HARD',
         passed: false,
         day: '2026-10-24',
@@ -181,7 +181,7 @@ describe('AG Studio Custom Widgets', () => {
         caseId: 'c4',
         createdAt: '2026-10-25T09:00:00Z',
         agentId: 'a1',
-        ruleId: 'CONFIDENCE_FLOOR',
+        ruleId: 'CONFIDENCE_THRESHOLD',
         kind: 'SOFT',
         passed: false,
         day: '2026-10-25',
@@ -199,9 +199,9 @@ describe('AG Studio Custom Widgets', () => {
       expect(screen.getByText('Rule Failure Heatmap')).toBeDefined();
 
       // Rule IDs present
-      expect(screen.getByText('MAX_AMOUNT')).toBeDefined();
+      expect(screen.getByText('AMOUNT_WITHIN_CAP')).toBeDefined();
       expect(screen.getByText('VELOCITY_LIMIT')).toBeDefined();
-      expect(screen.getByText('CONFIDENCE_FLOOR')).toBeDefined();
+      expect(screen.getByText('CONFIDENCE_THRESHOLD')).toBeDefined();
 
       // Days present
       expect(screen.getByText('10-24')).toBeDefined();
