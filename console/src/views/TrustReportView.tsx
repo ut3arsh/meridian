@@ -26,6 +26,7 @@ import {
   AUDITOR_PROMPT_STARTERS,
 } from '../studio/auditor-agent.js';
 import { api } from '../lib/api-client.js';
+import { ErrorAlert } from '../components/ErrorAlert.js';
 
 import type { MeridianRegistry } from '../studio/interfaces.js';
 
@@ -49,6 +50,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
   const [aiModelLabel, setAiModelLabel] = useState<string>('Groq LLM');
   const [activePageId, setActivePageId] = useState<string>('overview');
   const [copiedPrompt, setCopiedPrompt] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const storageKey = `meridian_studio_state_${userRole}`;
 
@@ -111,6 +113,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
     }
 
     try {
+      setError(null);
       const snapshot = await loadStudioSources((p) => {
         setProgressCount(p.loaded);
       });
@@ -129,6 +132,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
       setLastRefreshedAt(new Date().toLocaleTimeString());
     } catch (err) {
       console.error('[TrustReport] Data refresh failed:', err);
+      setError(err instanceof Error ? err.message : 'Failed to fetch Trust Report datasets');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -216,6 +220,16 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
       data-testid="trust-report-view"
       style={{ minHeight: '800px', width: '100%' }}
     >
+      {error && (
+        <ErrorAlert
+          title="Failed to Load Trust Report Datasets"
+          message="Could not stream cases, policy decisions, and ledger events from the clearinghouse database. The service may be restarting or temporarily unreachable."
+          error={error}
+          onRetry={() => refreshData(true)}
+          style={{ marginBottom: 14 }}
+        />
+      )}
+
       {/* Top Header & Analytics Control Bar */}
       <div
         className="card"

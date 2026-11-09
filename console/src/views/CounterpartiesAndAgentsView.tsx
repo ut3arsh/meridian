@@ -8,6 +8,7 @@ import {
 } from '../lib/api-client.js';
 import { StatusPill } from '../components/StatusPill.js';
 import { meridianGridTheme } from '../theme.js';
+import { ErrorAlert } from '../components/ErrorAlert.js';
 
 export interface CounterpartiesAndAgentsViewProps {
   role: 'admin' | 'viewer';
@@ -19,6 +20,7 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
   const [counterparties, setCounterparties] = useState<CounterpartyRecord[]>([]);
   const [agents, setAgents] = useState<AgentRecord[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   const showToast = (text: string, type: 'success' | 'error') => {
@@ -31,11 +33,14 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
+      setError(null);
       const [cps, ags] = await Promise.all([api.getCounterparties(), api.getAgents()]);
       setCounterparties(cps);
       setAgents(ags);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load records', 'error');
+      const msg = err instanceof Error ? err.message : 'Failed to load records';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setLoading(false);
     }
@@ -216,6 +221,15 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
           {loading ? 'Refreshing...' : 'Refresh'}
         </button>
       </div>
+
+      {error && (
+        <ErrorAlert
+          title="Failed to Load Counterparties & Agents"
+          message="Could not retrieve directory records from the database. The clearinghouse service may be temporarily unavailable."
+          error={error}
+          onRetry={loadData}
+        />
+      )}
 
       {/* Counterparties Section */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

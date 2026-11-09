@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../lib/api-client.js';
 import { StatusPill } from '../components/StatusPill.js';
+import { ErrorAlert } from '../components/ErrorAlert.js';
 
 interface PolicyResponse {
   policyVersion: string;
@@ -115,17 +116,12 @@ export const PolicyView: React.FC = () => {
         </div>
 
         {error && (
-          <div
-            style={{
-              padding: '10px 14px',
-              backgroundColor: 'var(--color-danger-bg)',
-              color: 'var(--color-danger)',
-              borderRadius: 6,
-              fontSize: '0.85rem',
-            }}
-          >
-            {error}
-          </div>
+          <ErrorAlert
+            title="Failed to Load Policy Configuration"
+            message="Could not retrieve policy parameters from the database. The clearinghouse service may be temporarily unavailable."
+            error={error}
+            onRetry={loadPolicy}
+          />
         )}
 
         {policyData && (

@@ -5,6 +5,7 @@ import { api, CaseRecord, StoredLedgerEntry } from '../lib/api-client.js';
 import { StatusPill } from '../components/StatusPill.js';
 import { getRuleMeta } from '../lib/rule-labels.js';
 import { meridianGridTheme } from '../theme.js';
+import { ErrorAlert } from '../components/ErrorAlert.js';
 
 export interface CaseQueueViewProps {
   role: 'admin' | 'viewer';
@@ -427,28 +428,12 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
 
       {/* Error state with retry button */}
       {error && (
-        <div
-          style={{
-            padding: '12px 16px',
-            backgroundColor: 'var(--color-danger-bg)',
-            color: 'var(--color-danger)',
-            borderRadius: 6,
-            fontSize: '0.85rem',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <span>Error loading case queue: {error}</span>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={loadCases}
-            style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-          >
-            Retry
-          </button>
-        </div>
+        <ErrorAlert
+          title="Failed to Load Case Queue"
+          message="Could not retrieve cases from the clearinghouse database. The service may be restarting or temporarily unreachable."
+          error={error}
+          onRetry={loadCases}
+        />
       )}
 
       {/* Skeleton Loading State */}
@@ -477,8 +462,8 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
         </div>
       )}
 
-      {/* Empty State */}
-      {!loading && filteredCases.length === 0 && (
+      {/* Empty State (rendered ONLY when not loading and no error occurred) */}
+      {!loading && !error && filteredCases.length === 0 && (
         <div
           className="card"
           style={{
@@ -488,7 +473,11 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
             border: '1px dashed var(--color-border)',
           }}
         >
-          <div style={{ fontSize: '1.8rem', marginBottom: 8 }}>📭</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12, color: 'var(--color-text-dim)' }}>
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+            </svg>
+          </div>
           <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 6px 0' }}>
             No Cases Found
           </h3>

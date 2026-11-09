@@ -4,6 +4,7 @@ import { ColDef, RowSelectedEvent } from 'ag-grid-community';
 import { api, StoredLedgerEntry } from '../lib/api-client.js';
 import { StatusPill } from '../components/StatusPill.js';
 import { meridianGridTheme } from '../theme.js';
+import { ErrorAlert } from '../components/ErrorAlert.js';
 import {
   verifyLedgerEntries,
   VerifyResult,
@@ -336,17 +337,12 @@ export const LedgerAuditView: React.FC = () => {
           )}
 
           {error && (
-            <div
-              style={{
-                padding: '10px 14px',
-                backgroundColor: 'var(--color-danger-bg)',
-                color: 'var(--color-danger)',
-                borderRadius: 6,
-                fontSize: '0.85rem',
-              }}
-            >
-              {error}
-            </div>
+            <ErrorAlert
+              title="Failed to Load Ledger Entries"
+              message="Could not stream cryptographic audit ledger records from the database. The clearinghouse service may be temporarily unavailable."
+              error={error}
+              onRetry={loadEntries}
+            />
           )}
 
           {/* Audit Grid */}

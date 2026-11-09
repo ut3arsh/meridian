@@ -517,19 +517,26 @@ pre.code-view {
 /* Toast container */
 .toast-container {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
+  bottom: 24px;
+  right: 24px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  z-index: 2000;
+  z-index: 10000;
+  max-width: min(480px, calc(100vw - 48px));
+  pointer-events: none;
 }
 
 .toast {
-  padding: 10px 16px;
-  border-radius: 6px;
+  padding: 12px 18px;
+  border-radius: 8px;
   font-size: 0.85rem;
-  box-shadow: var(--shadow-md);
+  font-weight: 500;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.2);
+  min-width: 280px;
+  max-width: 100%;
+  word-break: break-word;
+  pointer-events: auto;
 }
 
 .toast-success {
