@@ -66,7 +66,7 @@ async function main() {
   try {
     const res = await fetch(`${baseUrl}/api/health`);
     const data = await res.json() as any;
-    if (res.status === 200 && data.status === 'ok' && data.db === 'up') {
+    if (res.status === 200 && data.status === 'ok' && data.db === 'up' && typeof data.latestLedgerSequence === 'number' && data.latestLedgerSequence > 0) {
       console.log(`[PASS] 2. GET /api/health -> HTTP ${res.status} { status: 'ok', db: 'up', latestLedgerSequence: ${data.latestLedgerSequence} }`);
       passedProbes++;
     } else {
@@ -122,28 +122,25 @@ async function main() {
     console.error(`[FAIL] 5. GET /api/ledger/verify connection error:`, err.message);
   }
 
-  // 6. Probe: Mutating POST with Viewer Key returns 403
+  // 6. Probe: Mutating POST to /api/cases/:id/approve with Viewer Key returns 403
   try {
-    const res = await fetch(`${baseUrl}/api/counterparties`, {
+    const res = await fetch(`${baseUrl}/api/cases/00000000-0000-0000-0000-000000000000/approve`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${viewerKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        email: 'attacker@evil.example.com',
-        name: 'Attacker Corp',
-      }),
+      body: JSON.stringify({ notes: 'unauthorized viewer attempt' }),
     });
     const data = await res.json() as any;
     if (res.status === 403 && data.error?.code === 'READ_ONLY_ROLE') {
-      console.log(`[PASS] 6. POST /api/counterparties (Viewer Mutation) -> HTTP 403 { code: 'READ_ONLY_ROLE' }`);
+      console.log(`[PASS] 6. POST /api/cases/:id/approve (Viewer Mutation) -> HTTP 403 { code: 'READ_ONLY_ROLE' }`);
       passedProbes++;
     } else {
-      console.error(`[FAIL] 6. POST /api/counterparties -> Expected 403 READ_ONLY_ROLE, got HTTP ${res.status}`, data);
+      console.error(`[FAIL] 6. POST /api/cases/:id/approve -> Expected 403 READ_ONLY_ROLE, got HTTP ${res.status}`, data);
     }
   } catch (err: any) {
-    console.error(`[FAIL] 6. POST /api/counterparties connection error:`, err.message);
+    console.error(`[FAIL] 6. POST /api/cases/:id/approve connection error:`, err.message);
   }
 
   // 7. Probe: Invalid Webhook POST returns 400
