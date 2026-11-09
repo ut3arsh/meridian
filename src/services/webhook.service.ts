@@ -341,7 +341,12 @@ export async function reconcileLaggingCasesOnce(
   let reconciledCount = 0;
 
   for (const caseRow of laggingCases) {
-    if (!caseRow.draftInvoiceId || caseRow.draftInvoiceId.includes('DEMO')) continue;
+    // Skip cases with no draft ID or synthetic/demo cases that have no upstream PayPal invoice
+    const isSynthetic =
+      (caseRow.policyDecision && typeof caseRow.policyDecision === 'object' && (caseRow.policyDecision as Record<string, unknown>).synthetic === true) ||
+      (caseRow.intentSummary && caseRow.intentSummary.startsWith('[SYNTHETIC]')) ||
+      (caseRow.draftInvoiceId && (caseRow.draftInvoiceId.startsWith('INV2-SYNTH-') || caseRow.draftInvoiceId.startsWith('SYNTH-') || caseRow.draftInvoiceId.startsWith('INV2-DEMO-')));
+    if (!caseRow.draftInvoiceId || isSynthetic) continue;
 
     try {
       const invoice = await client.getInvoice(caseRow.draftInvoiceId);
