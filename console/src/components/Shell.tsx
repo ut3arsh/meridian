@@ -91,6 +91,7 @@ export const Shell: React.FC<ShellProps> = ({
 
   // Poll ledger verify on mount and every 30 seconds
   useEffect(() => {
+    (window as unknown as { __pollLedgerIntegrity?: () => void }).__pollLedgerIntegrity = pollLedgerIntegrity;
     pollLedgerIntegrity();
     const interval = setInterval(pollLedgerIntegrity, 30_000);
     return () => clearInterval(interval);
