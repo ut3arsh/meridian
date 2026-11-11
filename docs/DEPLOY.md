@@ -20,7 +20,7 @@ This document provides the definitive guide for deploying the **Meridian Autonom
                       |  - Per-IP Rate Limiting (120 req/min)    |
                       |  - Failed-Auth Protection (10 req/min)   |
                       |  - Built Console (React 19 + AG Studio)  |
-                      |  - Pre-Deploy: prisma migrate deploy     |
+                      |  - Build & Migrate: prisma deploy        |
                       |  - Healthcheck: GET /api/live            |
                       +------------------------------------------+
                                     |                |
@@ -146,19 +146,16 @@ Render will prompt you to provide values for variables declared with `sync: fals
 
 ### Step 3: Apply Blueprint
 Click **Apply**. Render will execute:
-1. **Build Phase**:
+1. **Build & Migration Phase**:
    ```bash
-   npm ci --include=dev && npm --prefix console ci --include=dev && npm run build
+   npm ci --include=dev && npm --prefix console ci --include=dev && npx prisma migrate deploy && npm run build
    ```
-2. **Pre-Deploy Phase**:
-   ```bash
-   npx prisma migrate deploy
-   ```
-3. **Start Phase**:
+   *(Note: On Render's Free tier, database migrations run during the build command, as pre-deploy commands require a paid instance type).*
+2. **Start Phase**:
    ```bash
    node dist/src/server.js
    ```
-4. **Health Check**:
+3. **Health Check**:
    Render polls `/api/live` until HTTP 200 is returned, then routes public traffic to the new instance.
 
 ### Step 4: Register the PayPal Sandbox Webhook

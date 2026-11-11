@@ -10,8 +10,7 @@ services:
     # To run on a dedicated persistent instance without sleep, change plan: free to plan: starter
     plan: free # plan: starter
     region: oregon
-    buildCommand: npm ci --include=dev && npm --prefix console ci --include=dev && npm run build
-    preDeployCommand: npx prisma migrate deploy
+    buildCommand: npm ci --include=dev && npm --prefix console ci --include=dev && npx prisma migrate deploy && npm run build
     startCommand: node dist/src/server.js
     healthCheckPath: /api/live
     envVars:
