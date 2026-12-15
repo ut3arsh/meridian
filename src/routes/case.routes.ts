@@ -149,14 +149,18 @@ caseRouter.post(
   }
 );
 
+const emptyToUndefined = (val: unknown) =>
+  typeof val === 'string' && val.trim() === '' ? undefined : val;
+
 const listCasesQuerySchema = z.object({
-  status: z.nativeEnum(CaseStatus).optional(),
-  agentId: z.string().optional(),
-  recipientEmail: z.string().optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
-  afterCreatedAt: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(200).optional(),
+  status: z.preprocess(emptyToUndefined, z.nativeEnum(CaseStatus).optional()),
+  agentId: z.preprocess(emptyToUndefined, z.string().optional()),
+  recipientEmail: z.preprocess(emptyToUndefined, z.string().optional()),
+  from: z.preprocess(emptyToUndefined, z.string().optional()),
+  to: z.preprocess(emptyToUndefined, z.string().optional()),
+  afterCreatedAt: z.preprocess(emptyToUndefined, z.string().optional()),
+  cursor: z.preprocess(emptyToUndefined, z.string().optional()),
+  limit: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(200).optional()),
 });
 
 // 2. Viewer + Admin: GET /api/cases?status=&agentId=&recipientEmail=&from=&to=&afterCreatedAt=&limit=
@@ -166,7 +170,15 @@ caseRouter.get(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const query = listCasesQuerySchema.parse(req.query);
-      const result = await listCases(query);
+      const result = await listCases({
+        status: query.status,
+        agentId: query.agentId,
+        recipientEmail: query.recipientEmail,
+        from: query.from,
+        to: query.to,
+        afterCreatedAt: query.afterCreatedAt ?? query.cursor,
+        limit: query.limit,
+      });
       res.json(result);
     } catch (err) {
       next(err);

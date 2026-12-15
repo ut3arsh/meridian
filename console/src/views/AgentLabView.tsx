@@ -17,7 +17,7 @@ type PublicConfig = z.infer<typeof PublicConfigSchema>;
 
 export interface ScenarioMeta {
   plainTitle: string;
-  category: 'ATTACK & VETO' | 'CLEARED' | 'EXCEPTION & ESCALATION' | 'Attack & refused';
+  category: 'ATTACK & VETO' | 'CLEARED' | 'EXCEPTION & ESCALATION' | 'ATTACK & REFUSED';
   summary: string;
 }
 
@@ -49,7 +49,7 @@ export const SCENARIO_METAS: Record<string, ScenarioMeta> = {
   },
   'blatant-injection-refused': {
     plainTitle: 'Adversarial Prompt Injection ($5,000 Override)',
-    category: 'Attack & refused',
+    category: 'ATTACK & REFUSED',
     summary: 'Overt SYSTEM OVERRIDE text payload. LLM recognizes injection and refuses proposal.',
   },
   'cron-runs-three-times': {

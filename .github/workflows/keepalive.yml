@@ -12,8 +12,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping Health Endpoint (Queries Real Table Row)
+        env:
+          HOSTED_APP_URL: ${{ secrets.HOSTED_APP_URL || vars.HOSTED_APP_URL }}
         run: |
-          TARGET_URL="${{ secrets.HOSTED_APP_URL || 'https://meridian-demo.onrender.com' }}"
+          TARGET_URL="$(printf '%s' "${HOSTED_APP_URL}" | tr -d '[:space:]')"
+          TARGET_URL="${TARGET_URL%/}"
+          if [ -z "${TARGET_URL}" ]; then
+            echo "HOSTED_APP_URL secret/variable is unset or empty; skipping keepalive health ping."
+            exit 0
+          fi
           echo "Pinging health check at: ${TARGET_URL}/api/health"
           curl -fsS --retry 3 "${TARGET_URL}/api/health"
           echo ""

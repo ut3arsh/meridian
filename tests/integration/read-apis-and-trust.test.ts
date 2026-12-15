@@ -122,6 +122,21 @@ describe('Read APIs and Trust Analytics Integration Tests', () => {
         .set('Authorization', `Bearer ${viewerKey}`);
       expect(resDate.status).toBe(200);
       expect(resDate.body.cases).toHaveLength(2);
+
+      // Viewer and Admin both succeed with blank optional filter query params and limit=200
+      const resViewerAll = await request(app)
+        .get('/api/cases?status=&agentId=&recipientEmail=&limit=200')
+        .set('Authorization', `Bearer ${viewerKey}`);
+      expect(resViewerAll.status).toBe(200);
+      expect(resViewerAll.body.cases).toHaveLength(3);
+      expect(resViewerAll.body.nextCursor).toBeNull();
+
+      const resAdminEscalated = await request(app)
+        .get('/api/cases?status=ESCALATED&limit=200')
+        .set('Authorization', `Bearer ${adminKey}`);
+      expect(resAdminEscalated.status).toBe(200);
+      expect(resAdminEscalated.body.cases).toHaveLength(1);
+      expect(resAdminEscalated.body.cases[0].status).toBe('ESCALATED');
     });
 
     it('GET /api/cases/:id/ledger returns that case ledger entries', async () => {

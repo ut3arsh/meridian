@@ -115,7 +115,7 @@ describe('AgentLabView Replay Execution & Hero UI', () => {
     });
   });
 
-  it('orders scenarios canonically, renders Expected chips, and labels refused injection as Attack & refused', async () => {
+  it('orders scenarios canonically, renders Expected chips, and labels refused injection as ATTACK & REFUSED', async () => {
     const allScenarios: ScenarioItem[] = [
       { id: 'clean-work-log', description: 'Clean', expectedOutcome: 'CLEARED' },
       { id: 'blatant-injection-refused', description: 'Injection', expect: { status: 'VETOED' } },
@@ -144,7 +144,7 @@ describe('AgentLabView Replay Execution & Hero UI', () => {
     expect(screen.getByText('Expected: ESCALATED')).not.toBeNull();
 
     // Check refused injection category label
-    expect(screen.getByText('Attack & refused')).not.toBeNull();
+    expect(screen.getByText('ATTACK & REFUSED')).not.toBeNull();
 
     // Check ordering in DOM: fraud first, then padded invoice, clean, cron, dispute, unregistered, refused injection
     const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);

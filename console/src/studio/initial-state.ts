@@ -115,10 +115,20 @@ export const DEFAULT_INITIAL_STATE: AgReportState<MeridianRegistry> = {
         },
       },
       widgetLayout: {
-        'veto-funnel-widget': { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 16 },
-        'rule-heatmap-widget': { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 16 },
-        'chart-rule-failures': { xTrack: 0, yTrack: 16, xSpan: 14, ySpan: 16 },
-        'chart-autonomy-mix': { xTrack: 14, yTrack: 16, xSpan: 10, ySpan: 16 },
+        'veto-funnel-widget': { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 44 },
+        'rule-heatmap-widget': { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 44 },
+        'chart-rule-failures': { xTrack: 0, yTrack: 44, xSpan: 14, ySpan: 20 },
+        'chart-autonomy-mix': { xTrack: 14, yTrack: 44, xSpan: 10, ySpan: 20 },
+      },
+      filter: {
+        widget: {
+          'chart-rule-failures': [
+            {
+              field: { id: 'rule_results.passed' },
+              model: { operator: 'isFalse' },
+            },
+          ],
+        },
       },
     },
 

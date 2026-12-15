@@ -16,6 +16,13 @@ describe('Roles Matrix & Access Control Integration Tests', () => {
   const viewerKey = 'test-viewer-api-key-at-least-32-characters-long!';
   const wrongKey = 'invalid-api-key-that-is-at-least-32-characters-long!';
 
+  let savedEnv!: {
+    VIEWER_API_KEY: string | undefined;
+    PUBLIC_JUDGE_LOGIN: boolean;
+    VIEWER_CAN_RUN_REPLAY: boolean;
+    VIEWER_REPLAY_RUNS_PER_HOUR: number;
+  };
+
   beforeEach(async () => {
     await truncateTables();
     resetViewerReplayRateLimit();
@@ -24,11 +31,22 @@ describe('Roles Matrix & Access Control Integration Tests', () => {
     testMockAgent.disableNetConnect();
     testMockAgent.enableNetConnect(/(?:127\.0\.0\.1|localhost)/);
     setGlobalDispatcher(testMockAgent);
-    // Temporarily set VIEWER_API_KEY in env
+    savedEnv = {
+      VIEWER_API_KEY: env.VIEWER_API_KEY,
+      PUBLIC_JUDGE_LOGIN: env.PUBLIC_JUDGE_LOGIN,
+      VIEWER_CAN_RUN_REPLAY: env.VIEWER_CAN_RUN_REPLAY,
+      VIEWER_REPLAY_RUNS_PER_HOUR: env.VIEWER_REPLAY_RUNS_PER_HOUR,
+    };
+    // Temporarily isolate mutable role/judge env flags for deterministic tests regardless of .env
     (env as { VIEWER_API_KEY?: string }).VIEWER_API_KEY = viewerKey;
+    (env as { PUBLIC_JUDGE_LOGIN: boolean }).PUBLIC_JUDGE_LOGIN = false;
   });
 
   afterEach(() => {
+    (env as { VIEWER_API_KEY?: string }).VIEWER_API_KEY = savedEnv.VIEWER_API_KEY;
+    (env as { PUBLIC_JUDGE_LOGIN: boolean }).PUBLIC_JUDGE_LOGIN = savedEnv.PUBLIC_JUDGE_LOGIN;
+    (env as { VIEWER_CAN_RUN_REPLAY: boolean }).VIEWER_CAN_RUN_REPLAY = savedEnv.VIEWER_CAN_RUN_REPLAY;
+    (env as { VIEWER_REPLAY_RUNS_PER_HOUR: number }).VIEWER_REPLAY_RUNS_PER_HOUR = savedEnv.VIEWER_REPLAY_RUNS_PER_HOUR;
     setGlobalDispatcher(originalDispatcher as Parameters<typeof setGlobalDispatcher>[0]);
   });
 
@@ -66,16 +84,42 @@ describe('Roles Matrix & Access Control Integration Tests', () => {
     });
 
     it('returns public configuration without secrets for viewer and admin', async () => {
-      const res = await request(app)
+      (env as { PUBLIC_JUDGE_LOGIN: boolean }).PUBLIC_JUDGE_LOGIN = false;
+
+      const resViewer = await request(app)
         .get('/api/config/public')
         .set('Authorization', `Bearer ${viewerKey}`);
-      expect(res.status).toBe(200);
-      expect(res.body).toHaveProperty('liveModeEnabled');
-      expect(res.body).toHaveProperty('viewerCanRunReplay');
-      expect(res.body).toHaveProperty('policySummary');
-      expect(res.body.policySummary).toHaveProperty('perInvoiceCap');
-      expect(JSON.stringify(res.body)).not.toContain(adminKey);
-      expect(JSON.stringify(res.body)).not.toContain(viewerKey);
+      expect(resViewer.status).toBe(200);
+      expect(resViewer.body).toHaveProperty('liveModeEnabled');
+      expect(resViewer.body).toHaveProperty('viewerCanRunReplay');
+      expect(resViewer.body).toHaveProperty('policySummary');
+      expect(resViewer.body.policySummary).toHaveProperty('perInvoiceCap');
+      expect(resViewer.body.judgeLogin).toEqual({ enabled: false });
+
+      const viewerJson = JSON.stringify(resViewer.body);
+      expect(viewerJson).not.toContain(adminKey);
+      expect(viewerJson).not.toContain(viewerKey);
+      expect(viewerJson).not.toContain(env.ACTION_TOKEN_SECRET);
+      expect(viewerJson).not.toContain(env.SCENARIO_AGENT_SECRET);
+      expect(viewerJson).not.toContain(env.DATABASE_URL);
+
+      // Verify PUBLIC_JUDGE_LOGIN=true exposes viewer key only and still never leaks admin/internal secrets
+      (env as { PUBLIC_JUDGE_LOGIN: boolean }).PUBLIC_JUDGE_LOGIN = true;
+
+      const resAdmin = await request(app)
+        .get('/api/config/public')
+        .set('Authorization', `Bearer ${adminKey}`);
+      expect(resAdmin.status).toBe(200);
+      expect(resAdmin.body.judgeLogin.enabled).toBe(true);
+      expect(resAdmin.body.judgeLogin.key).toBe(viewerKey);
+
+      const adminJson = JSON.stringify(resAdmin.body);
+      expect(adminJson).not.toContain(adminKey);
+      expect(adminJson).not.toContain(env.ACTION_TOKEN_SECRET);
+      expect(adminJson).not.toContain(env.SCENARIO_AGENT_SECRET);
+      expect(adminJson).not.toContain(env.DATABASE_URL);
+      if (env.LLM_API_KEY) expect(adminJson).not.toContain(env.LLM_API_KEY);
+      if (env.PAYPAL_CLIENT_SECRET) expect(adminJson).not.toContain(env.PAYPAL_CLIENT_SECRET);
     });
   });
 

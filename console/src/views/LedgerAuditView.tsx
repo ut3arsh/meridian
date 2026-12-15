@@ -78,7 +78,7 @@ export const LedgerAuditView: React.FC = () => {
       {
         headerName: 'Seq',
         field: 'sequenceNum',
-        width: 90,
+        width: 80,
         cellRenderer: (p: { value: string | number }) => (
           <span className="tabular-nums" style={{ fontWeight: 600 }}>
             #{p.value}
@@ -88,19 +88,21 @@ export const LedgerAuditView: React.FC = () => {
       {
         headerName: 'Recorded At',
         field: 'recordedAt',
-        width: 170,
+        width: 210,
+        minWidth: 195,
         valueFormatter: (p) => (p.value ? new Date(p.value).toLocaleString() : ''),
       },
       {
         headerName: 'Action Type',
         field: 'actionType',
-        width: 160,
+        width: 220,
+        minWidth: 205,
         filter: 'agTextColumnFilter',
       },
       {
         headerName: 'Case ID',
         field: 'caseId',
-        width: 130,
+        width: 115,
         cellRenderer: (p: { value: string | null }) => {
           if (!p.value) return '—';
           return (
@@ -121,7 +123,7 @@ export const LedgerAuditView: React.FC = () => {
       {
         headerName: 'Amount',
         field: 'amount',
-        width: 120,
+        width: 115,
         headerClass: 'text-right',
         cellClass: 'tabular-nums text-right',
         cellRenderer: (p: { value: string | number | null; data?: StoredLedgerEntry }) => {
@@ -137,7 +139,8 @@ export const LedgerAuditView: React.FC = () => {
       {
         headerName: 'Status',
         field: 'status',
-        width: 130,
+        width: 255,
+        minWidth: 225,
         cellRenderer: (p: { value: string | null }) => {
           if (!p.value) return '—';
           return <StatusPill status={p.value} />;
@@ -146,7 +149,7 @@ export const LedgerAuditView: React.FC = () => {
       {
         headerName: 'Previous Hash',
         field: 'previousHash',
-        width: 140,
+        width: 120,
         cellRenderer: (p: { value: string }) => {
           return (
             <span
@@ -166,7 +169,7 @@ export const LedgerAuditView: React.FC = () => {
       {
         headerName: 'Current Hash',
         field: 'currentHash',
-        width: 140,
+        width: 120,
         cellRenderer: (p: { value: string }) => {
           return (
             <span

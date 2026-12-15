@@ -77,6 +77,7 @@ export interface CaseDto {
   reviewedAt: string | null;
   reviewNote: string | null;
   draftInvoiceId: string | null;
+  paypalInvoiceNumber: string | null;
   autonomyLevel: string;
   status: CaseStatus;
   rejectionReason: string | null;
@@ -114,6 +115,7 @@ export function formatCaseDto(c: ClearinghouseCase): CaseDto {
     reviewedAt: c.reviewedAt ? c.reviewedAt.toISOString() : null,
     reviewNote: c.reviewNote,
     draftInvoiceId: c.draftInvoiceId,
+    paypalInvoiceNumber: c.paypalInvoiceNumber,
     autonomyLevel: c.autonomyLevel,
     status: c.status,
     rejectionReason: c.rejectionReason,

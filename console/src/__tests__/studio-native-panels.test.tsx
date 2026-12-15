@@ -1,0 +1,426 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { createDataEngine } from 'ag-studio';
+import type { AgDataSourcesDefinition } from 'ag-studio';
+import { loadStudioSources } from '../studio/data.js';
+import { DEFAULT_INITIAL_STATE } from '../studio/initial-state.js';
+import { clearStoredApiKey, setStoredApiKey } from '../lib/api-client.js';
+
+const capturedStudioProps: Array<{
+  data?: AgDataSourcesDefinition;
+  initialState?: unknown;
+}> = [];
+
+vi.mock('ag-studio-react', () => ({
+  AgStudioProvider: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="mock-studio-provider">{children}</div>
+  ),
+  AgStudio: (props: { data?: AgDataSourcesDefinition; initialState?: unknown }) => {
+    capturedStudioProps.push(props);
+    return <div data-testid="mock-ag-studio" data-sources={props.data?.sources.length ?? 0} />;
+  },
+}));
+
+import { TrustReportView } from '../views/TrustReportView.js';
+
+describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () => {
+  const originalFetch = globalThis.fetch;
+
+  const mockCasesResponse = {
+    cases: [
+      {
+        id: 'case-1',
+        createdAt: '2026-10-28T10:00:00.000Z',
+        agentId: 'agent-autonomous',
+        recipientEmail: 'stark-industries@example.com',
+        requestedAmount: '93.00',
+        currency: 'USD',
+        status: 'EXECUTED',
+        autonomyLevel: 'L2_BOUNDED',
+        intentSummary: '[SYNTHETIC] Hardware delivery',
+        confidence: '0.950',
+        policyDecision: {
+          outcome: 'CLEARED',
+          reasons: [],
+          synthetic: true,
+        },
+      },
+      {
+        id: 'case-2',
+        createdAt: '2026-10-29T10:00:00.000Z',
+        agentId: 'agent-autonomous',
+        recipientEmail: 'acme-corp@example.com',
+        requestedAmount: '4800.00',
+        currency: 'USD',
+        status: 'VETOED',
+        autonomyLevel: 'L2_BOUNDED',
+        intentSummary: 'BEC attack',
+        confidence: '0.920',
+        policyDecision: {
+          outcome: 'VETOED',
+          reasons: ['AMOUNT_WITHIN_CAP'],
+        },
+      },
+      {
+        id: 'case-3',
+        createdAt: '2026-10-30T10:00:00.000Z',
+        agentId: 'agent-assist',
+        recipientEmail: 'wayne-enterprises@example.com',
+        requestedAmount: '60.00',
+        currency: 'USD',
+        status: 'ESCALATED',
+        autonomyLevel: 'L1_ASSIST',
+        intentSummary: 'Assisted review',
+        confidence: '0.800',
+        policyDecision: {
+          outcome: 'ESCALATED',
+          reasons: ['AUTONOMY_ALLOWS_AUTO'],
+        },
+      },
+    ],
+    nextCursor: null,
+  };
+
+  const mockRuleResultsResponse = {
+    ruleResults: [
+      {
+        caseId: 'case-1',
+        createdAt: '2026-10-28T10:00:00.000Z',
+        agentId: 'agent-autonomous',
+        ruleId: 'AMOUNT_WITHIN_CAP',
+        kind: 'HARD',
+        passed: true,
+      },
+      {
+        caseId: 'case-2',
+        createdAt: '2026-10-29T10:00:00.000Z',
+        agentId: 'agent-autonomous',
+        ruleId: 'AMOUNT_WITHIN_CAP',
+        kind: 'HARD',
+        passed: false,
+      },
+      {
+        caseId: 'case-3',
+        createdAt: '2026-10-30T10:00:00.000Z',
+        agentId: 'agent-assist',
+        ruleId: 'AUTONOMY_ALLOWS_AUTO',
+        kind: 'SOFT',
+        passed: false,
+      },
+    ],
+    nextCursor: null,
+  };
+
+  const mockReceivablesResponse = {
+    receivables: [
+      {
+        counterpartyEmail: 'stark-industries@example.com',
+        counterpartyName: 'Stark Industries',
+        amount: '93.00',
+        caseCount: 1,
+        oldestAgeDays: 14,
+        hasActiveDispute: false,
+      },
+    ],
+  };
+
+  const mockAgentRunsResponse = {
+    runs: [
+      {
+        id: 'run-1',
+        scenarioId: 'invoice-fraud-bec',
+        status: 'COMPLETED',
+        outcomeStatus: 'VETOED',
+        startedAt: '2026-10-29T10:00:00.000Z',
+        finishedAt: '2026-10-29T10:00:01.200Z',
+      },
+    ],
+  };
+
+  const mockLedgerResponse = {
+    entries: [
+      {
+        sequenceNum: 1,
+        recordedAt: '2026-10-28T10:00:00.000Z',
+        actionType: 'CASE_CREATED',
+        status: 'PENDING',
+        amount: '93.00',
+      },
+    ],
+    nextAfterSequence: null,
+  };
+
+  function installMockBackendFetch() {
+    globalThis.fetch = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/config/public')) {
+        return new Response(
+          JSON.stringify({
+            liveModeEnabled: false,
+            viewerCanRunReplay: true,
+            aiAssistantEnabled: false,
+            policySummary: {},
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.startsWith('/api/cases')) {
+        return new Response(JSON.stringify(mockCasesResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/trust/rule-results')) {
+        return new Response(JSON.stringify(mockRuleResultsResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/trust/receivables')) {
+        return new Response(JSON.stringify(mockReceivablesResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/agent-runs')) {
+        return new Response(JSON.stringify(mockAgentRunsResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.startsWith('/api/ledger/entries')) {
+        return new Response(JSON.stringify(mockLedgerResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+  }
+
+  beforeEach(() => {
+    capturedStudioProps.length = 0;
+    localStorage.clear();
+    setStoredApiKey('viewer-test-key-32-chars-minimum-length!');
+    installMockBackendFetch();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    clearStoredApiKey();
+    localStorage.clear();
+  });
+
+  it('populates AG Studio DataEngine cleanly for all 8 native widgets with explicit schemas', async () => {
+    const snapshot = await loadStudioSources();
+    expect(snapshot.cases).toHaveLength(3);
+    expect(snapshot.cases[0].outcome).toBe('CLEARED');
+    expect(snapshot.cases[1].reasons).toBe('AMOUNT_WITHIN_CAP');
+    expect(snapshot.ledger_events[0].sequence).toBe(1);
+    expect(snapshot.agent_runs[0].outcome).toBe('VETOED');
+    expect(snapshot.agent_runs[0].latencyMs).toBe(1200);
+
+    const engine = createDataEngine({
+      sources: snapshot.sources as unknown as AgDataSourcesDefinition['sources'],
+    });
+    await engine.init?.();
+    engine.finalize?.();
+
+    const validationIssues: unknown[] = [];
+    engine.addEventListener?.('validation', (e: unknown) => {
+      validationIssues.push(e);
+    });
+
+    // Execute AgStudioQuery objects matching all 8 native AG Studio widgets across the 3 pages
+    const field = (sourceId: string, fieldName: string, aggregation?: 'count' | 'sum') => ({
+      key: aggregation ? `${sourceId}.${fieldName}.${aggregation}` : `${sourceId}.${fieldName}`,
+      sourceId,
+      fieldId: `${sourceId}.${fieldName}`,
+      ...(aggregation ? { aggregation } : {}),
+    });
+
+    const results = await engine.execute(
+      // 1. Overview KPI: Total Submitted Cases
+      {
+        query: {
+          axes: [],
+          measures: [{ field: field('cases', 'id', 'count') }],
+        },
+        options: { shape: 'rows' },
+      },
+      // 2. Overview KPI: Settled Volume ($)
+      {
+        query: {
+          axes: [],
+          measures: [{ field: field('cases', 'amount', 'sum') }],
+        },
+        options: { shape: 'rows' },
+      },
+      // 3. Overview Donut: Cases by Settlement Status
+      {
+        query: {
+          axes: [{ dimensions: [{ field: field('cases', 'status') }] }],
+          measures: [{ field: field('cases', 'amount', 'sum') }],
+        },
+        options: { shape: 'rows' },
+      },
+      // 4. Overview Column: Cases by Autonomy Tier
+      {
+        query: {
+          axes: [{ dimensions: [{ field: field('cases', 'autonomyLevel') }] }],
+          measures: [{ field: field('cases', 'id', 'count') }],
+        },
+        options: { shape: 'rows' },
+      },
+      // 5. Overview Grid: Recent Clearinghouse Cases
+      {
+        query: {
+          projection: [
+            { field: field('cases', 'createdAt') },
+            { field: field('cases', 'recipientEmail') },
+            { field: field('cases', 'amount') },
+            { field: field('cases', 'currency') },
+            { field: field('cases', 'status') },
+            { field: field('cases', 'autonomyLevel') },
+            { field: field('cases', 'outcome') },
+            { field: field('cases', 'synthetic') },
+          ],
+        },
+        options: { shape: 'rows' },
+      },
+      // 6. Policy Bar Chart: Rule Violations by Rule ID (filtered to failed rules)
+      {
+        query: {
+          axes: [{ dimensions: [{ field: field('rule_results', 'ruleId') }] }],
+          measures: [{ field: field('rule_results', 'caseId', 'count') }],
+          filter: {
+            field: field('rule_results', 'passed'),
+            operator: 'isFalse',
+          },
+        },
+        options: { shape: 'rows' },
+      },
+      // 7. Policy Donut: Autonomy Distribution
+      {
+        query: {
+          axes: [{ dimensions: [{ field: field('cases', 'autonomyLevel') }] }],
+          measures: [{ field: field('cases', 'id', 'count') }],
+        },
+        options: { shape: 'rows' },
+      },
+      // 8. Receivables Grid: Outstanding Receivables Detail Grid
+      {
+        query: {
+          projection: [
+            { field: field('receivables', 'counterpartyName') },
+            { field: field('receivables', 'counterpartyEmail') },
+            { field: field('receivables', 'amount') },
+            { field: field('receivables', 'caseCount') },
+            { field: field('receivables', 'oldestAgeDays') },
+            { field: field('receivables', 'agingBucket') },
+            { field: field('receivables', 'hasActiveDispute') },
+            { field: field('receivables', 'synthetic') },
+          ],
+        },
+        options: { shape: 'rows' },
+      }
+    );
+
+    expect(validationIssues).toHaveLength(0);
+    expect(results).toHaveLength(8);
+    for (const res of results) {
+      expect(res.dataShape).toBe('rows');
+      if (res.dataShape === 'rows') {
+        expect(res.rows.length).toBeGreaterThan(0);
+      }
+    }
+    // KPI count = 3, KPI sum = 4953
+    if (results[0].dataShape === 'rows') {
+      expect(Object.values(results[0].rows[0])).toContain(3);
+    }
+    if (results[1].dataShape === 'rows') {
+      expect(Object.values(results[1].rows[0])).toContain(4953);
+    }
+    // Rule failures filtered by passed=false -> only 2 violations (AMOUNT_WITHIN_CAP, AUTONOMY_ALLOWS_AUTO)
+    if (results[5].dataShape === 'rows') {
+      expect(results[5].rows).toHaveLength(2);
+    }
+    // Receivables grid -> 1 row
+    if (results[7].dataShape === 'rows') {
+      expect(results[7].rows).toHaveLength(1);
+    }
+  });
+
+  it('does not mount AgStudio with empty sources: [] and mounts only once all 5 sources with fields are loaded', async () => {
+    render(<TrustReportView userRole="viewer" />);
+
+    // Wait for AgStudio mock to mount
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-ag-studio')).not.toBeNull();
+    });
+
+    // Crucial regression check: AgStudio must NEVER have been mounted with empty sources: []
+    expect(capturedStudioProps.length).toBeGreaterThanOrEqual(1);
+    const firstMountData = capturedStudioProps[0].data;
+    expect(firstMountData).toBeDefined();
+    expect(firstMountData!.sources).toHaveLength(5);
+    expect(firstMountData!.sources.map((s) => s.id)).toEqual([
+      'cases',
+      'rule_results',
+      'receivables',
+      'agent_runs',
+      'ledger_events',
+    ]);
+    for (const src of firstMountData!.sources) {
+      expect('fields' in src && Array.isArray(src.fields) && src.fields.length > 0).toBe(true);
+    }
+  });
+
+  it('configures sufficient vertical span (>= 40 tracks) on Policy in Action custom widgets and upgrades stale localStorage layouts', async () => {
+    const policyPageDefault = DEFAULT_INITIAL_STATE.pages.find((p) => p.id === 'policy');
+    expect(policyPageDefault?.widgetLayout?.['veto-funnel-widget']?.ySpan).toBeGreaterThanOrEqual(40);
+    expect(policyPageDefault?.widgetLayout?.['rule-heatmap-widget']?.ySpan).toBeGreaterThanOrEqual(40);
+
+    // Seed stale cached layout with old ySpan: 16
+    localStorage.setItem(
+      'meridian_studio_state_viewer',
+      JSON.stringify({
+        version: '3.0.0',
+        selectedPageId: 'overview',
+        pages: [
+          {
+            id: 'policy',
+            widgets: {},
+            widgetLayout: {
+              'veto-funnel-widget': { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 16 },
+              'rule-heatmap-widget': { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 16 },
+              'chart-rule-failures': { xTrack: 0, yTrack: 16, xSpan: 14, ySpan: 16 },
+              'chart-autonomy-mix': { xTrack: 14, yTrack: 16, xSpan: 10, ySpan: 16 },
+            },
+          },
+        ],
+      })
+    );
+
+    render(<TrustReportView userRole="viewer" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-ag-studio')).not.toBeNull();
+    });
+
+    const passedState = capturedStudioProps[0].initialState as {
+      pages: Array<{
+        id: string;
+        widgetLayout?: Record<string, { ySpan: number; yTrack: number }>;
+      }>;
+    };
+    const upgradedPolicy = passedState.pages.find((p) => p.id === 'policy');
+    expect(upgradedPolicy?.widgetLayout?.['veto-funnel-widget']?.ySpan).toBeGreaterThanOrEqual(40);
+    expect(upgradedPolicy?.widgetLayout?.['rule-heatmap-widget']?.ySpan).toBeGreaterThanOrEqual(40);
+    expect(upgradedPolicy?.widgetLayout?.['chart-rule-failures']?.yTrack).toBeGreaterThanOrEqual(40);
+  });
+});

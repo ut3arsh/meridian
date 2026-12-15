@@ -48,7 +48,7 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
     try {
       setLoading(true);
       setError(null);
-      const data = await api.getCases({ limit: 100 });
+      const data = await api.getCases({ limit: 200 });
       setCases(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch cases');
@@ -133,16 +133,31 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
 
   const isSyntheticCase = (c: CaseRecord): boolean => {
     if (c.invoiceId?.startsWith('SYNTH-')) return true;
+    if (c.draftInvoiceId?.startsWith('SYNTH-') || c.draftInvoiceId?.startsWith('INV2-DEMO-')) {
+      return true;
+    }
+    if (c.paypalInvoiceNumber?.startsWith('SYNTH-') || c.paypalInvoiceNumber?.startsWith('INV2-DEMO-')) {
+      return true;
+    }
     if (c.recipientEmail?.includes('example.com')) return true;
     if (typeof c.decisionTraceJson === 'object' && c.decisionTraceJson !== null) {
       const trace = c.decisionTraceJson as { synthetic?: boolean };
       if (trace.synthetic) return true;
     }
+    if (typeof c.policyDecision === 'object' && c.policyDecision !== null) {
+      const decision = c.policyDecision as { synthetic?: boolean };
+      if (decision.synthetic) return true;
+    }
     return false;
   };
 
   const isRealCase = (c: CaseRecord): boolean => {
-    return Boolean(c.paypalInvoiceNumber && !c.paypalInvoiceNumber.startsWith('SYNTH-'));
+    return Boolean(
+      c.paypalInvoiceNumber &&
+        !c.paypalInvoiceNumber.startsWith('SYNTH-') &&
+        !c.paypalInvoiceNumber.startsWith('INV2-DEMO-') &&
+        !isSyntheticCase(c)
+    );
   };
 
   const columnDefs = useMemo<ColDef<CaseRecord>[]>(() => {
@@ -268,6 +283,7 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
         headerName: 'Policy Reasons',
         field: 'reasons',
         width: 240,
+        valueFormatter: (p) => (Array.isArray(p.value) ? p.value.join(', ') : ''),
         cellRenderer: (p: { data?: CaseRecord }) => {
           const rawReasons = p.data?.reasons ?? [];
           if (rawReasons.length === 0) {
@@ -326,9 +342,10 @@ export const CaseQueueView: React.FC<CaseQueueViewProps> = ({ role }) => {
         },
         {
           headerName: 'Autonomy',
-          field: 'agentId',
+          field: 'autonomyLevel',
           width: 130,
-          valueGetter: (p) => p.data?.agent?.autonomyLevel ?? 'L2_BOUNDED',
+          valueGetter: (p) =>
+            p.data?.autonomyLevel ?? p.data?.agent?.autonomyLevel ?? 'L2_BOUNDED',
         }
       );
     }

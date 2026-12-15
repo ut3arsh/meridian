@@ -68,6 +68,63 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
 
   const storageKey = `meridian_studio_state_${userRole}`;
 
+  // 1. Initial State resolution from LocalStorage with fallback to 3-page default
+  const initialState = useMemo<AgReportState<MeridianRegistry>>(() => {
+    try {
+      const stored = localStorage.getItem(storageKey);
+      if (stored) {
+        const parsed = JSON.parse(stored) as AgReportState<MeridianRegistry>;
+        if (parsed && Array.isArray(parsed.pages) && parsed.pages.length > 0) {
+          // Upgrade stale Policy in Action widget spans from earlier builds so all rows are visible
+          const policyPage = parsed.pages.find((p) => p.id === 'policy');
+          if (policyPage?.widgetLayout) {
+            const funnel = policyPage.widgetLayout['veto-funnel-widget'];
+            const heatmap = policyPage.widgetLayout['rule-heatmap-widget'];
+            if ((funnel && funnel.ySpan < 40) || (heatmap && heatmap.ySpan < 40)) {
+              policyPage.widgetLayout = {
+                ...policyPage.widgetLayout,
+                'veto-funnel-widget': { ...(funnel ?? { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 44 }), ySpan: 44 },
+                'rule-heatmap-widget': { ...(heatmap ?? { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 44 }), ySpan: 44 },
+                'chart-rule-failures': {
+                  ...(policyPage.widgetLayout['chart-rule-failures'] ?? { xTrack: 0, yTrack: 44, xSpan: 14, ySpan: 20 }),
+                  yTrack: 44,
+                  ySpan: 20,
+                },
+                'chart-autonomy-mix': {
+                  ...(policyPage.widgetLayout['chart-autonomy-mix'] ?? { xTrack: 14, yTrack: 44, xSpan: 10, ySpan: 20 }),
+                  yTrack: 44,
+                  ySpan: 20,
+                },
+              };
+            }
+            if (!policyPage.filter?.widget?.['chart-rule-failures']) {
+              policyPage.filter = {
+                ...policyPage.filter,
+                widget: {
+                  ...policyPage.filter?.widget,
+                  'chart-rule-failures': [
+                    {
+                      field: { id: 'rule_results.passed' },
+                      model: { operator: 'isFalse' },
+                    },
+                  ],
+                },
+              };
+            }
+          }
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('[TrustReport] Failed to read stored state from localStorage:', e);
+    }
+    return DEFAULT_INITIAL_STATE;
+  }, [storageKey]);
+
+  useEffect(() => {
+    setActivePageId(initialState.selectedPageId || 'overview');
+  }, [initialState]);
+
   const handleSelectPage = useCallback((pageId: string) => {
     setActivePageId(pageId);
     if (studioRef.current?.api) {
@@ -82,22 +139,6 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
       }
     }
   }, []);
-
-  // 1. Initial State resolution from LocalStorage with fallback to 3-page default
-  const initialState = useMemo<AgReportState<MeridianRegistry>>(() => {
-    try {
-      const stored = localStorage.getItem(storageKey);
-      if (stored) {
-        const parsed = JSON.parse(stored) as AgReportState<MeridianRegistry>;
-        if (parsed && Array.isArray(parsed.pages) && parsed.pages.length > 0) {
-          return parsed;
-        }
-      }
-    } catch (e) {
-      console.warn('[TrustReport] Failed to read stored state from localStorage:', e);
-    }
-    return DEFAULT_INITIAL_STATE;
-  }, [storageKey]);
 
   // 2. Fetch public config to determine AI assistant status
   useEffect(() => {
@@ -137,12 +178,6 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
         sources: snapshot.sources as unknown as AgDataSourcesDefinition<MeridianRegistry>['sources'],
       };
       setDataSources(def);
-
-      // If Studio API is already active, reload data
-      if (studioRef.current?.api) {
-        studioRef.current.api.reload();
-      }
-
       setLastRefreshedAt(new Date().toLocaleTimeString());
     } catch (err) {
       console.error('[TrustReport] Data refresh failed:', err);
@@ -628,29 +663,31 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
         </div>
       )}
 
-      {/* AG Studio Root Container */}
-      <div
-        className="flex-1 rounded-lg border border-gray-800 overflow-hidden bg-gray-950"
-        style={{ minHeight: '700px', height: 'calc(100vh - 230px)' }}
-      >
-        <AgStudioProvider
-          licenseKey={import.meta.env.VITE_AG_LICENSE_KEY || undefined}
-          modules={[AgStudioAiModule]}
+      {/* AG Studio Root Container (mount only after dataSources schema + initial rows are ready) */}
+      {dataSources.sources.length > 0 && (
+        <div
+          className="flex-1 rounded-lg border border-gray-800 overflow-hidden bg-gray-950"
+          style={{ minHeight: '700px', height: 'calc(100vh - 230px)' }}
         >
-          <AgStudio<MeridianRegistry>
-            ref={studioRef}
-            mode={studioMode}
-            theme={meridianStudioTheme}
-            data={dataSources}
-            initialState={initialState}
-            widgets={widgets}
-            ai={aiHarness}
-            context={widgetContext}
-            onStateUpdated={onStateUpdated}
-            style={{ width: '100%', height: '100%' }}
-          />
-        </AgStudioProvider>
-      </div>
+          <AgStudioProvider
+            licenseKey={import.meta.env.VITE_AG_LICENSE_KEY || undefined}
+            modules={[AgStudioAiModule]}
+          >
+            <AgStudio<MeridianRegistry>
+              ref={studioRef}
+              mode={studioMode}
+              theme={meridianStudioTheme}
+              data={dataSources}
+              initialState={initialState}
+              widgets={widgets}
+              ai={aiHarness}
+              context={widgetContext}
+              onStateUpdated={onStateUpdated}
+              style={{ width: '100%', height: '100%' }}
+            />
+          </AgStudioProvider>
+        </div>
+      )}
     </div>
   );
 };

@@ -124,47 +124,105 @@ export const PolicyTraceItemSchema = z.object({
   detail: z.string().optional(),
 });
 
-export const CaseRecordSchema = z.object({
-  id: z.string(),
-  agentId: z.string(),
-  counterpartyId: z.string(),
-  recipientEmail: z.string(),
-  amount: z.union([z.string(), z.number()]),
-  currency: z.string(),
-  status: z.string(),
-  invoiceId: z.string().nullable().optional(),
-  paypalInvoiceNumber: z.string().nullable().optional(),
-  draftInvoiceId: z.string().nullable().optional(),
-  idempotencyKey: z.string(),
-  requestHash: z.string(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  policyDecision: z
-    .object({
-      outcome: z.string(),
-      reasons: z.array(z.string()),
-    })
-    .optional(),
-  reasons: z.array(z.string()).optional(),
-  decisionTraceJson: z.unknown().optional(),
-  configSnapshotJson: z.unknown().optional(),
-  agent: z
-    .object({
-      id: z.string(),
-      name: z.string(),
-      autonomyLevel: z.string(),
-    })
-    .optional(),
-  counterparty: z
-    .object({
-      id: z.string(),
-      name: z.string(),
-      status: z.string(),
-    })
-    .optional(),
-});
+export const CaseRecordSchema = z
+  .object({
+    id: z.string(),
+    agentId: z.string(),
+    counterpartyId: z.string().optional(),
+    recipientEmail: z.string(),
+    amount: z.union([z.string(), z.number()]).optional(),
+    requestedAmount: z.union([z.string(), z.number()]).optional(),
+    currency: z.string(),
+    intentSummary: z.string().optional(),
+    confidence: z.union([z.string(), z.number()]).nullable().optional(),
+    status: z.string(),
+    autonomyLevel: z.string().optional(),
+    invoiceId: z.string().nullable().optional(),
+    paypalInvoiceNumber: z.string().nullable().optional(),
+    draftInvoiceId: z.string().nullable().optional(),
+    idempotencyKey: z.string(),
+    requestHash: z.string(),
+    rejectionReason: z.string().nullable().optional(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    policyDecision: z
+      .object({
+        outcome: z.string().nullable().optional(),
+        reasons: z.array(z.string()).optional(),
+        trace: z.unknown().optional(),
+        configSnapshot: z.unknown().optional(),
+        synthetic: z.boolean().optional(),
+      })
+      .passthrough()
+      .nullable()
+      .optional(),
+    reasons: z.array(z.string()).optional(),
+    decisionTraceJson: z.unknown().optional(),
+    configSnapshotJson: z.unknown().optional(),
+    agent: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        autonomyLevel: z.string(),
+      })
+      .optional(),
+    counterparty: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        status: z.string(),
+      })
+      .optional(),
+  })
+  .passthrough();
 
-export type CaseRecord = z.infer<typeof CaseRecordSchema>;
+export type CaseRecord = z.infer<typeof CaseRecordSchema> & {
+  amount: string | number;
+};
+
+function normalizeCaseRecord(raw: z.infer<typeof CaseRecordSchema>): CaseRecord {
+  const decision =
+    raw.policyDecision && typeof raw.policyDecision === 'object'
+      ? (raw.policyDecision as Record<string, unknown>)
+      : null;
+
+  const reasons: string[] = Array.isArray(raw.reasons)
+    ? raw.reasons
+    : Array.isArray(decision?.reasons)
+    ? (decision.reasons as string[])
+    : typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim().length > 0
+    ? raw.rejectionReason
+        .split(',')
+        .map((r) => r.trim())
+        .filter(Boolean)
+    : [];
+
+  const decisionTraceJson =
+    raw.decisionTraceJson !== undefined
+      ? raw.decisionTraceJson
+      : decision
+      ? {
+          ruleResults: Array.isArray(decision.trace) ? decision.trace : [],
+          synthetic: Boolean(decision.synthetic),
+        }
+      : undefined;
+
+  const configSnapshotJson =
+    raw.configSnapshotJson !== undefined
+      ? raw.configSnapshotJson
+      : decision?.configSnapshot;
+
+  return {
+    ...raw,
+    amount: raw.amount ?? raw.requestedAmount ?? '0.00',
+    requestedAmount:
+      raw.requestedAmount ?? (raw.amount !== undefined ? String(raw.amount) : '0.00'),
+    autonomyLevel: raw.autonomyLevel ?? raw.agent?.autonomyLevel,
+    reasons,
+    decisionTraceJson,
+    configSnapshotJson,
+  };
+}
 
 export const StoredLedgerEntrySchema = z.object({
   sequenceNum: z.union([z.number(), z.string()]),
@@ -183,6 +241,28 @@ export const StoredLedgerEntrySchema = z.object({
 });
 
 export type StoredLedgerEntry = z.infer<typeof StoredLedgerEntrySchema>;
+
+const CasesListResponseSchema = z.union([
+  z.array(CaseRecordSchema),
+  z.object({
+    cases: z.array(CaseRecordSchema),
+    nextCursor: z.string().nullable().optional(),
+  }),
+]);
+
+const CaseDetailResponseSchema = z.union([
+  z.object({
+    case: CaseRecordSchema,
+  }),
+  CaseRecordSchema,
+]);
+
+const CaseLedgerResponseSchema = z.union([
+  z.array(StoredLedgerEntrySchema),
+  z.object({
+    entries: z.array(StoredLedgerEntrySchema),
+  }),
+]);
 
 export const CounterpartyRecordSchema = z.object({
   id: z.string(),
@@ -261,15 +341,16 @@ export const api = {
   getPublicConfig: () => fetchApi('/api/config/public', { method: 'GET' }, PublicConfigSchema),
   verifyLedger: () => fetchApi('/api/ledger/verify', { method: 'GET' }, LedgerVerifyResultSchema),
 
-  getCases: (params?: {
+  getCases: async (params?: {
     status?: string;
     agentId?: string;
     recipientEmail?: string;
     from?: string;
     to?: string;
     limit?: number;
+    afterCreatedAt?: string;
     cursor?: string;
-  }) => {
+  }): Promise<CaseRecord[]> => {
     const q = new URLSearchParams();
     if (params?.status) q.set('status', params.status);
     if (params?.agentId) q.set('agentId', params.agentId);
@@ -277,27 +358,60 @@ export const api = {
     if (params?.from) q.set('from', params.from);
     if (params?.to) q.set('to', params.to);
     if (params?.limit) q.set('limit', String(params.limit));
-    if (params?.cursor) q.set('cursor', params.cursor);
+    const cursorVal = params?.afterCreatedAt ?? params?.cursor;
+    if (cursorVal) q.set('afterCreatedAt', cursorVal);
     const qs = q.toString();
-    return fetchApi(`/api/cases${qs ? `?${qs}` : ''}`, { method: 'GET' }, z.array(CaseRecordSchema));
+    const res = await fetchApi(
+      `/api/cases${qs ? `?${qs}` : ''}`,
+      { method: 'GET' },
+      CasesListResponseSchema
+    );
+    const rawCases = Array.isArray(res) ? res : res.cases;
+    return rawCases.map(normalizeCaseRecord);
   },
 
-  getCase: (id: string) => fetchApi(`/api/cases/${id}`, { method: 'GET' }, CaseRecordSchema),
+  getCase: async (id: string): Promise<CaseRecord> => {
+    const res = await fetchApi(`/api/cases/${id}`, { method: 'GET' }, CaseDetailResponseSchema);
+    const wrapped = res as { case?: z.infer<typeof CaseRecordSchema> };
+    const raw =
+      wrapped.case && typeof wrapped.case === 'object'
+        ? wrapped.case
+        : (res as z.infer<typeof CaseRecordSchema>);
+    return normalizeCaseRecord(raw);
+  },
 
-  getCaseLedger: (id: string) =>
-    fetchApi(`/api/cases/${id}/ledger`, { method: 'GET' }, z.array(StoredLedgerEntrySchema)),
+  getCaseLedger: async (id: string): Promise<StoredLedgerEntry[]> => {
+    const res = await fetchApi(
+      `/api/cases/${id}/ledger`,
+      { method: 'GET' },
+      CaseLedgerResponseSchema
+    );
+    return Array.isArray(res) ? res : res.entries;
+  },
 
-  approveCase: (id: string, body: { approver: string; note?: string }) =>
-    fetchApi<{ ok: boolean; caseId: string; status: string }>(`/api/cases/${id}/approve`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
+  approveCase: (id: string, body: { approver?: string; approverName?: string; note?: string }) =>
+    fetchApi<{ case?: CaseRecord; ok?: boolean; caseId?: string; status?: string }>(
+      `/api/cases/${id}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          approverName: body.approverName ?? body.approver ?? '',
+          ...(body.note !== undefined ? { note: body.note } : {}),
+        }),
+      }
+    ),
 
-  rejectCase: (id: string, body: { approver: string; note: string }) =>
-    fetchApi<{ ok: boolean; caseId: string; status: string }>(`/api/cases/${id}/reject`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
+  rejectCase: (id: string, body: { approver?: string; approverName?: string; note: string }) =>
+    fetchApi<{ case?: CaseRecord; ok?: boolean; caseId?: string; status?: string }>(
+      `/api/cases/${id}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          approverName: body.approverName ?? body.approver ?? '',
+          note: body.note,
+        }),
+      }
+    ),
 
   getLedgerEntries: (params?: { caseId?: string; actionType?: string; afterSequence?: number; limit?: number }) => {
     const q = new URLSearchParams();
