@@ -189,23 +189,23 @@ function normalizeCaseRecord(raw: z.infer<typeof CaseRecordSchema>): CaseRecord 
   const reasons: string[] = Array.isArray(raw.reasons)
     ? raw.reasons
     : Array.isArray(decision?.reasons)
-    ? (decision.reasons as string[])
-    : typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim().length > 0
-    ? raw.rejectionReason
-        .split(',')
-        .map((r) => r.trim())
-        .filter(Boolean)
-    : [];
+      ? (decision.reasons as string[])
+      : typeof raw.rejectionReason === 'string' && raw.rejectionReason.trim().length > 0
+        ? raw.rejectionReason
+          .split(',')
+          .map((r) => r.trim())
+          .filter(Boolean)
+        : [];
 
   const decisionTraceJson =
     raw.decisionTraceJson !== undefined
       ? raw.decisionTraceJson
       : decision
-      ? {
+        ? {
           ruleResults: Array.isArray(decision.trace) ? decision.trace : [],
           synthetic: Boolean(decision.synthetic),
         }
-      : undefined;
+        : undefined;
 
   const configSnapshotJson =
     raw.configSnapshotJson !== undefined
@@ -264,29 +264,192 @@ const CaseLedgerResponseSchema = z.union([
   }),
 ]);
 
-export const CounterpartyRecordSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  status: z.string(),
-  hasActiveDispute: z.boolean(),
-  perInvoiceLimit: z.union([z.number(), z.string()]),
-  paypalPayerId: z.string().nullable().optional(),
-  createdAt: z.string().optional(),
-  updatedAt: z.string().optional(),
-});
+export const CounterpartyRecordSchema = z
+  .object({
+    id: z.string(),
+    email: z.string().optional(),
+    name: z.string(),
+    status: z.string(),
+    hasActiveDispute: z.boolean(),
+    perInvoiceLimit: z.union([z.number(), z.string()]).nullable().optional(),
+    paypalPayerId: z.string().nullable().optional(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .passthrough();
 
-export type CounterpartyRecord = z.infer<typeof CounterpartyRecordSchema>;
+export type CounterpartyRecord = z.infer<typeof CounterpartyRecordSchema> & {
+  email: string;
+  perInvoiceLimit: string | null;
+};
 
-export const AgentRecordSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  autonomyLevel: z.string(),
-  isActive: z.boolean(),
-  createdAt: z.string().optional(),
-  updatedAt: z.string().optional(),
-});
+function normalizeCounterpartyRecord(
+  raw: z.infer<typeof CounterpartyRecordSchema>
+): CounterpartyRecord {
+  let normalizedLimit: string | null = null;
+  if (raw.perInvoiceLimit !== null && raw.perInvoiceLimit !== undefined) {
+    const trimmed = String(raw.perInvoiceLimit).trim();
+    if (trimmed !== '') {
+      const parsedNum = Number(trimmed);
+      normalizedLimit = Number.isFinite(parsedNum) ? parsedNum.toFixed(2) : trimmed;
+    }
+  }
+  return {
+    ...raw,
+    email: raw.email ?? '',
+    perInvoiceLimit: normalizedLimit,
+  };
+}
 
-export type AgentRecord = z.infer<typeof AgentRecordSchema>;
+const CounterpartiesListResponseSchema = z.union([
+  z.array(CounterpartyRecordSchema),
+  z
+    .object({
+      counterparties: z.array(CounterpartyRecordSchema),
+    })
+    .passthrough(),
+]);
+
+const CounterpartyDetailResponseSchema = z.union([
+  z
+    .object({
+      counterparty: CounterpartyRecordSchema,
+    })
+    .passthrough(),
+  CounterpartyRecordSchema,
+]);
+
+export const AgentRecordSchema = z
+  .object({
+    id: z.string(),
+    agentId: z.string().optional(),
+    displayName: z.string().optional(),
+    name: z.string().optional(),
+    autonomyLevel: z.string(),
+    isActive: z.boolean(),
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .passthrough();
+
+export type AgentRecord = z.infer<typeof AgentRecordSchema> & {
+  agentId: string;
+  displayName: string;
+  name: string;
+};
+
+function normalizeAgentRecord(raw: z.infer<typeof AgentRecordSchema>): AgentRecord {
+  const agentId = raw.agentId ?? raw.id;
+  const displayName = raw.displayName ?? raw.name ?? agentId;
+  return {
+    ...raw,
+    agentId,
+    displayName,
+    name: displayName,
+  };
+}
+
+const AgentsListResponseSchema = z.union([
+  z.array(AgentRecordSchema),
+  z
+    .object({
+      agents: z.array(AgentRecordSchema),
+    })
+    .passthrough(),
+]);
+
+const AgentDetailResponseSchema = z.union([
+  z
+    .object({
+      agent: AgentRecordSchema,
+    })
+    .passthrough(),
+  AgentRecordSchema,
+]);
+
+export const PolicyConfigSnapshotSchema = z
+  .object({
+    policyVersion: z.string().optional(),
+    perInvoiceCap: z.union([z.string(), z.number()]).transform((v) => String(v)),
+    velocityWindowDays: z.coerce.number(),
+    velocityMax: z.coerce.number(),
+    cooldownSeconds: z.coerce.number(),
+    confidenceThreshold: z.union([z.string(), z.number()]).transform((v) => String(v)),
+    allowedCurrencies: z.array(z.string()),
+    unknownCounterpartyOutcome: z.enum(['ESCALATE', 'VETO']),
+  })
+  .passthrough();
+
+export interface PolicyConfigResponse {
+  policyVersion: string;
+  config: {
+    policyVersion: string;
+    perInvoiceCap: string;
+    velocityWindowDays: number;
+    velocityMax: number;
+    cooldownSeconds: number;
+    confidenceThreshold: string;
+    allowedCurrencies: readonly string[];
+    unknownCounterpartyOutcome: 'ESCALATE' | 'VETO';
+  };
+}
+
+const PolicyEnvelopeSchema = z.union([
+  z
+    .object({
+      policyVersion: z.string(),
+      config: PolicyConfigSnapshotSchema,
+    })
+    .passthrough(),
+  z
+    .object({
+      policy: z.union([
+        z
+          .object({
+            policyVersion: z.string().optional(),
+            config: PolicyConfigSnapshotSchema,
+          })
+          .passthrough(),
+        PolicyConfigSnapshotSchema,
+      ]),
+    })
+    .passthrough(),
+  PolicyConfigSnapshotSchema,
+]);
+
+function normalizePolicyResponse(raw: z.infer<typeof PolicyEnvelopeSchema>): PolicyConfigResponse {
+  const outer = raw as Record<string, unknown>;
+  const policySource =
+    outer.policy && typeof outer.policy === 'object'
+      ? (outer.policy as Record<string, unknown>)
+      : outer;
+
+  const rawConfig =
+    policySource.config && typeof policySource.config === 'object'
+      ? (policySource.config as z.infer<typeof PolicyConfigSnapshotSchema>)
+      : (policySource as z.infer<typeof PolicyConfigSnapshotSchema>);
+
+  const policyVersion =
+    typeof policySource.policyVersion === 'string'
+      ? policySource.policyVersion
+      : typeof rawConfig.policyVersion === 'string'
+        ? rawConfig.policyVersion
+        : '1.0.0';
+
+  return {
+    policyVersion,
+    config: {
+      policyVersion: rawConfig.policyVersion ?? policyVersion,
+      perInvoiceCap: rawConfig.perInvoiceCap,
+      velocityWindowDays: rawConfig.velocityWindowDays,
+      velocityMax: rawConfig.velocityMax,
+      cooldownSeconds: rawConfig.cooldownSeconds,
+      confidenceThreshold: rawConfig.confidenceThreshold,
+      allowedCurrencies: rawConfig.allowedCurrencies,
+      unknownCounterpartyOutcome: rawConfig.unknownCounterpartyOutcome,
+    },
+  };
+}
 
 export const ScenarioItemSchema = z
   .object({
@@ -426,40 +589,109 @@ export const api = {
     );
   },
 
-  getCounterparties: () =>
-    fetchApi('/api/counterparties', { method: 'GET' }, z.array(CounterpartyRecordSchema)),
+  getCounterparties: async (): Promise<CounterpartyRecord[]> => {
+    const res = await fetchApi(
+      '/api/counterparties',
+      { method: 'GET' },
+      CounterpartiesListResponseSchema
+    );
+    const rawList = Array.isArray(res) ? res : res.counterparties;
+    return rawList.map(normalizeCounterpartyRecord);
+  },
 
-  updateCounterparty: (
+  createCounterparty: async (data: {
+    email: string;
+    name: string;
+    status?: string;
+    hasActiveDispute?: boolean;
+    perInvoiceLimit?: number | string | null;
+  }): Promise<CounterpartyRecord> => {
+    const res = await fetchApi(
+      '/api/counterparties',
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+      CounterpartyDetailResponseSchema
+    );
+    const wrapped = res as { counterparty?: z.infer<typeof CounterpartyRecordSchema> };
+    const raw =
+      wrapped.counterparty && typeof wrapped.counterparty === 'object'
+        ? wrapped.counterparty
+        : (res as z.infer<typeof CounterpartyRecordSchema>);
+    return normalizeCounterpartyRecord(raw);
+  },
+
+  updateCounterparty: async (
     id: string,
-    data: { status?: string; hasActiveDispute?: boolean; perInvoiceLimit?: number }
-  ) =>
-    fetchApi<CounterpartyRecord>(`/api/counterparties/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    }),
+    data: {
+      name?: string;
+      status?: string;
+      hasActiveDispute?: boolean;
+      perInvoiceLimit?: number | string | null;
+    }
+  ): Promise<CounterpartyRecord> => {
+    const payload: Record<string, unknown> = {};
+    if (data.name !== undefined) payload.name = data.name;
+    if (data.status !== undefined) payload.status = data.status;
+    if (data.hasActiveDispute !== undefined) payload.hasActiveDispute = data.hasActiveDispute;
+    if (data.perInvoiceLimit !== undefined) {
+      payload.perInvoiceLimit =
+        data.perInvoiceLimit === null || String(data.perInvoiceLimit).trim() === ''
+          ? null
+          : data.perInvoiceLimit;
+    }
 
-  getAgents: () => fetchApi('/api/agents', { method: 'GET' }, z.array(AgentRecordSchema)),
+    const res = await fetchApi(
+      `/api/counterparties/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+      CounterpartyDetailResponseSchema
+    );
+    const wrapped = res as { counterparty?: z.infer<typeof CounterpartyRecordSchema> };
+    const raw =
+      wrapped.counterparty && typeof wrapped.counterparty === 'object'
+        ? wrapped.counterparty
+        : (res as z.infer<typeof CounterpartyRecordSchema>);
+    return normalizeCounterpartyRecord(raw);
+  },
 
-  updateAgent: (id: string, data: { autonomyLevel?: string; isActive?: boolean }) =>
-    fetchApi<AgentRecord>(`/api/agents/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    }),
+  getAgents: async (): Promise<AgentRecord[]> => {
+    const res = await fetchApi('/api/agents', { method: 'GET' }, AgentsListResponseSchema);
+    const rawList = Array.isArray(res) ? res : res.agents;
+    return rawList.map(normalizeAgentRecord);
+  },
 
-  getPolicy: () =>
-    fetchApi<{
-      policyVersion: string;
-      config: {
-        policyVersion: string;
-        perInvoiceCap: string;
-        velocityWindowDays: number;
-        velocityMax: number;
-        cooldownSeconds: number;
-        confidenceThreshold: string;
-        allowedCurrencies: readonly string[];
-        unknownCounterpartyOutcome: 'ESCALATE' | 'VETO';
-      };
-    }>('/api/policy', { method: 'GET' }),
+  updateAgent: async (
+    agentId: string,
+    data: { autonomyLevel?: string; isActive?: boolean }
+  ): Promise<AgentRecord> => {
+    const payload: Record<string, unknown> = {};
+    if (data.autonomyLevel !== undefined) payload.autonomyLevel = data.autonomyLevel;
+    if (data.isActive !== undefined) payload.isActive = data.isActive;
+
+    const res = await fetchApi(
+      `/api/agents/${encodeURIComponent(agentId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+      AgentDetailResponseSchema
+    );
+    const wrapped = res as { agent?: z.infer<typeof AgentRecordSchema> };
+    const raw =
+      wrapped.agent && typeof wrapped.agent === 'object'
+        ? wrapped.agent
+        : (res as z.infer<typeof AgentRecordSchema>);
+    return normalizeAgentRecord(raw);
+  },
+
+  getPolicy: async (): Promise<PolicyConfigResponse> => {
+    const res = await fetchApi('/api/policy', { method: 'GET' }, PolicyEnvelopeSchema);
+    return normalizePolicyResponse(res);
+  },
 
   getScenarios: () =>
     fetchApi<{ scenarios: ScenarioItem[] }>('/api/scenarios', { method: 'GET' }),

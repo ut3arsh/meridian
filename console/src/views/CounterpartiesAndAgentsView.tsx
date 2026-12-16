@@ -14,6 +14,118 @@ export interface CounterpartiesAndAgentsViewProps {
   role: 'admin' | 'viewer';
 }
 
+export function buildCounterpartyColDefs(isEditable: boolean): ColDef<CounterpartyRecord>[] {
+  return [
+    {
+      headerName: 'Name',
+      field: 'name',
+      width: 180,
+      editable: false,
+    },
+    {
+      headerName: 'Email',
+      field: 'email',
+      width: 220,
+      editable: false,
+    },
+    {
+      headerName: 'Status',
+      field: 'status',
+      width: 130,
+      editable: isEditable,
+      cellEditor: 'agSelectCellEditor',
+      cellEditorParams: {
+        values: ['ACTIVE', 'BLOCKED'],
+      },
+      cellRenderer: (p: { value: string }) => <StatusPill status={p.value} />,
+    },
+    {
+      headerName: 'Active Dispute?',
+      field: 'hasActiveDispute',
+      width: 140,
+      editable: isEditable,
+      cellEditor: 'agSelectCellEditor',
+      cellEditorParams: {
+        values: [true, false],
+      },
+      cellRenderer: (p: { value: boolean }) => (
+        <span style={{ fontWeight: 600, color: p.value ? 'var(--color-danger)' : 'var(--color-success)' }}>
+          {p.value ? 'DISPUTED' : 'CLEAR'}
+        </span>
+      ),
+    },
+    {
+      headerName: 'Per-Invoice Limit',
+      field: 'perInvoiceLimit',
+      width: 160,
+      editable: isEditable,
+      cellRenderer: (p: { value: string | number | null | undefined }) => {
+        if (p.value === null || p.value === undefined || String(p.value).trim() === '') {
+          return <span style={{ color: 'var(--color-text-dim)' }}>Global Cap</span>;
+        }
+        const num = Number(p.value);
+        return (
+          <span className="tabular-nums" style={{ fontWeight: 600 }}>
+            {Number.isFinite(num) ? `$${num.toFixed(2)}` : String(p.value)}
+          </span>
+        );
+      },
+    },
+  ];
+}
+
+export function buildAgentColDefs(isEditable: boolean): ColDef<AgentRecord>[] {
+  return [
+    {
+      headerName: 'Name',
+      field: 'displayName',
+      width: 210,
+      editable: false,
+      valueGetter: (p) => p.data?.displayName || p.data?.name || '',
+    },
+    {
+      headerName: 'Autonomy Level',
+      field: 'autonomyLevel',
+      width: 170,
+      editable: isEditable,
+      cellEditor: 'agSelectCellEditor',
+      cellEditorParams: {
+        values: ['L0_OBSERVE', 'L1_ASSIST', 'L2_BOUNDED'],
+      },
+      cellRenderer: (p: { value: string }) => (
+        <span className="status-pill status-observed">{p.value}</span>
+      ),
+    },
+    {
+      headerName: 'Active Status',
+      field: 'isActive',
+      width: 130,
+      editable: isEditable,
+      cellEditor: 'agSelectCellEditor',
+      cellEditorParams: {
+        values: [true, false],
+      },
+      cellRenderer: (p: { value: boolean }) => (
+        <span style={{ fontWeight: 600, color: p.value ? 'var(--color-success)' : 'var(--color-danger)' }}>
+          {p.value ? 'ACTIVE' : 'INACTIVE'}
+        </span>
+      ),
+    },
+    {
+      headerName: 'Agent ID',
+      field: 'agentId',
+      width: 200,
+      editable: false,
+      valueGetter: (p) => p.data?.agentId || p.data?.id || '',
+      cellRenderer: (p: { value: string }) => (
+        <span className="font-mono" style={{ fontSize: '0.78rem' }}>
+          {p.value}
+        </span>
+      ),
+    },
+  ];
+}
+
 export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewProps> = ({
   role,
 }) => {
@@ -57,10 +169,27 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
     if (!item) return;
 
     try {
+      let parsedLimit: string | number | null = null;
+      if (item.perInvoiceLimit !== null && item.perInvoiceLimit !== undefined) {
+        const cleaned = String(item.perInvoiceLimit).replace(/[$,]/g, '').trim();
+        if (cleaned !== '') {
+          const numeric = Number(cleaned);
+          if (!Number.isFinite(numeric) || numeric <= 0) {
+            showToast(
+              'Per-invoice limit must be greater than $0.00 (leave blank to use global cap)',
+              'error'
+            );
+            loadData();
+            return;
+          }
+          parsedLimit = cleaned;
+        }
+      }
+
       const updated = await api.updateCounterparty(item.id, {
         status: item.status,
-        hasActiveDispute: item.hasActiveDispute,
-        perInvoiceLimit: Number(item.perInvoiceLimit),
+        hasActiveDispute: item.hasActiveDispute === true || String(item.hasActiveDispute) === 'true',
+        perInvoiceLimit: parsedLimit,
       });
       showToast(`Updated counterparty "${updated.name}" successfully`, 'success');
       loadData();
@@ -77,11 +206,12 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
     if (!item) return;
 
     try {
-      const updated = await api.updateAgent(item.id, {
+      const agentKey = item.agentId || item.id;
+      const updated = await api.updateAgent(agentKey, {
         autonomyLevel: item.autonomyLevel,
-        isActive: item.isActive,
+        isActive: item.isActive === true || String(item.isActive) === 'true',
       });
-      showToast(`Updated agent "${updated.name}" successfully`, 'success');
+      showToast(`Updated agent "${updated.displayName || updated.name}" successfully`, 'success');
       loadData();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Agent update failed', 'error');
@@ -91,110 +221,15 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
 
   const isEditable = role === 'admin';
 
-  const counterpartyColDefs = useMemo<ColDef<CounterpartyRecord>[]>(() => {
-    return [
-      {
-        headerName: 'Name',
-        field: 'name',
-        width: 170,
-        editable: false,
-      },
-      {
-        headerName: 'Status',
-        field: 'status',
-        width: 130,
-        editable: isEditable,
-        cellEditor: 'agSelectCellEditor',
-        cellEditorParams: {
-          values: ['ACTIVE', 'BLOCKED'],
-        },
-        cellRenderer: (p: { value: string }) => <StatusPill status={p.value} />,
-      },
-      {
-        headerName: 'Active Dispute?',
-        field: 'hasActiveDispute',
-        width: 140,
-        editable: isEditable,
-        cellEditor: 'agSelectCellEditor',
-        cellEditorParams: {
-          values: [true, false],
-        },
-        cellRenderer: (p: { value: boolean }) => (
-          <span style={{ fontWeight: 600, color: p.value ? 'var(--color-danger)' : 'var(--color-success)' }}>
-            {p.value ? 'DISPUTED' : 'CLEAR'}
-          </span>
-        ),
-      },
-      {
-        headerName: 'Per-Invoice Limit',
-        field: 'perInvoiceLimit',
-        width: 150,
-        editable: isEditable,
-        cellRenderer: (p: { value: string | number }) => (
-          <span className="tabular-nums" style={{ fontWeight: 600 }}>
-            ${Number(p.value).toFixed(2)}
-          </span>
-        ),
-      },
-      {
-        headerName: 'PayPal Payer ID',
-        field: 'paypalPayerId',
-        width: 160,
-        editable: false,
-        valueGetter: (p) => p.data?.paypalPayerId ?? '—',
-      },
-    ];
-  }, [isEditable]);
+  const counterpartyColDefs = useMemo<ColDef<CounterpartyRecord>[]>(
+    () => buildCounterpartyColDefs(isEditable),
+    [isEditable]
+  );
 
-  const agentColDefs = useMemo<ColDef<AgentRecord>[]>(() => {
-    return [
-      {
-        headerName: 'Name',
-        field: 'name',
-        width: 180,
-        editable: false,
-      },
-      {
-        headerName: 'Autonomy Level',
-        field: 'autonomyLevel',
-        width: 170,
-        editable: isEditable,
-        cellEditor: 'agSelectCellEditor',
-        cellEditorParams: {
-          values: ['AUTONOMOUS', 'HUMAN_APPROVAL', 'ESCALATE_ALL'],
-        },
-        cellRenderer: (p: { value: string }) => (
-          <span className="status-pill status-observed">{p.value}</span>
-        ),
-      },
-      {
-        headerName: 'Active Status',
-        field: 'isActive',
-        width: 130,
-        editable: isEditable,
-        cellEditor: 'agSelectCellEditor',
-        cellEditorParams: {
-          values: [true, false],
-        },
-        cellRenderer: (p: { value: boolean }) => (
-          <span style={{ fontWeight: 600, color: p.value ? 'var(--color-success)' : 'var(--color-danger)' }}>
-            {p.value ? 'ACTIVE' : 'INACTIVE'}
-          </span>
-        ),
-      },
-      {
-        headerName: 'Agent ID',
-        field: 'id',
-        width: 180,
-        editable: false,
-        cellRenderer: (p: { value: string }) => (
-          <span className="font-mono" style={{ fontSize: '0.78rem' }}>
-            {p.value}
-          </span>
-        ),
-      },
-    ];
-  }, [isEditable]);
+  const agentColDefs = useMemo<ColDef<AgentRecord>[]>(
+    () => buildAgentColDefs(isEditable),
+    [isEditable]
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -233,7 +268,15 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
 
       {/* Counterparties Section */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h3 style={{ fontSize: '0.9rem', fontWeight: 600 }}>Counterparties Directory</h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ fontSize: '0.9rem', fontWeight: 600 }}>Counterparties Directory</h3>
+          <span
+            data-testid="counterparties-total"
+            style={{ fontSize: '0.78rem', color: 'var(--color-text-dim)' }}
+          >
+            Total: {counterparties.length} counterparties
+          </span>
+        </div>
         <div className="card" style={{ height: 260, padding: 0, overflow: 'hidden' }}>
           <AgGridReact<CounterpartyRecord>
             theme={meridianGridTheme}
@@ -253,7 +296,15 @@ export const CounterpartiesAndAgentsView: React.FC<CounterpartiesAndAgentsViewPr
 
       {/* Agents Section */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h3 style={{ fontSize: '0.9rem', fontWeight: 600 }}>Billing Agents Configuration</h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ fontSize: '0.9rem', fontWeight: 600 }}>Billing Agents Configuration</h3>
+          <span
+            data-testid="agents-total"
+            style={{ fontSize: '0.78rem', color: 'var(--color-text-dim)' }}
+          >
+            Total: {agents.length} agents
+          </span>
+        </div>
         <div className="card" style={{ height: 260, padding: 0, overflow: 'hidden' }}>
           <AgGridReact<AgentRecord>
             theme={meridianGridTheme}

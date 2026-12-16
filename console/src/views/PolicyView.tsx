@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { api } from '../lib/api-client.js';
+import { api, PolicyConfigResponse } from '../lib/api-client.js';
 import { StatusPill } from '../components/StatusPill.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { getRuleMeta } from '../lib/rule-labels.js';
@@ -11,19 +11,7 @@ interface TrustSummaryResponse {
   avgTimeToSettleSeconds?: number | null;
 }
 
-interface PolicyResponse {
-  policyVersion: string;
-  config: {
-    policyVersion: string;
-    perInvoiceCap: string;
-    velocityWindowDays: number;
-    velocityMax: number;
-    cooldownSeconds: number;
-    confidenceThreshold: string;
-    allowedCurrencies: readonly string[];
-    unknownCounterpartyOutcome: 'ESCALATE' | 'VETO';
-  };
-}
+type PolicyResponse = PolicyConfigResponse;
 
 function getRuleHitCount(ruleId: string, counts?: Record<string, number>): number {
   if (!counts) return 0;
