@@ -184,7 +184,7 @@ npx tsx scripts/hosted-smoke.ts https://<your-render-subdomain>.onrender.com
 | Environment Variable | Hosted Default Value | Sensitive | Purpose & Invariant |
 | :--- | :--- | :---: | :--- |
 | `NODE_ENV` | `production` | No | Enables production error masking and security guards. |
-| `NODE_VERSION` | `22.14.0` | No | Pins Node.js runtime version. |
+| `NODE_VERSION` | `22.15.0` | No | Pins Node.js runtime version (`undici` requires `>= 22.15.0`). |
 | `PORT` | `3000` | No | Internal port for Express web server. |
 | `DATABASE_URL` | *(Supabase Session Pooler URL)* | **Yes** | Single connection URL on port 5432 for runtime and migrations. |
 | `ACTION_TOKEN_SECRET` | *(Generated 64-char hex)* | **Yes** | HMAC signing secret for single-use dispatch action tokens. |

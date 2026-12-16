@@ -1,10 +1,25 @@
 # Meridian
 
-Meridian is an Autonomous Invoicing and Accounts Receivable (AR) Clearinghouse. AI agents draft PayPal invoices, deterministic code decides whether they may be sent based on policy evaluation, and every state change is written to a tamper-evident hash-chained ledger. This repository provides the cryptographic ledger engine, verification endpoints, and clearinghouse database schema.
+**Autonomous Invoicing & Accounts Receivable (AR) Clearinghouse**
+
+> **Live Hosted Console**: [https://meridian-khat.onrender.com/console](https://meridian-khat.onrender.com/console)  
+> Open the link and click **"Enter as read-only judge"** — zero setup, no API key required.
+
+Meridian separates **untrusted AI invoice generation** from **deterministic financial policy enforcement and payment execution**. AI agents can draft invoice intents, but they never hold payment credentials or execution authority. Server-side clearinghouse code evaluates every rule, records an immutable cryptographic proof, and only then permits a single-use payment dispatch.
+
+### Highlights
+
+- **Live Demo (One-Click Judge Access)**: Hosted on Render + Supabase PostgreSQL at [`https://meridian-khat.onrender.com/console`](https://meridian-khat.onrender.com/console). Click **"Enter as read-only judge"** on the login screen for instant read-only inspection across Agent Lab, Case Queue, Ledger & Tamper Lab, and Trust Report. See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for a 2.5-minute guided walkthrough.
+- **Deterministic Non-Short-Circuiting Policy Engine**: Evaluates every `HARD` and `SOFT` financial rule on every submission (per-invoice `$100.00` cap, per-counterparty limits, active dispute/blocked status, 7-day recipient velocity, cooldown, confidence threshold, autonomy tier), writes the full rule trace and frozen config snapshot, and re-evaluates all hard rules at human approval time under PostgreSQL advisory locks.
+- **Single-Use Burn-Before-Send `ExecutionGrant` Tokens**: Module-private branded `ExecutionGrant` values in `src/tokens/` can only be minted for `CLEARED` cases via HMAC-SHA256 (`ACTION_TOKEN_SECRET`). Every token is atomically verified and consumed (`TOKEN_CONSUMED`) before `PaypalClient.sendInvoice` executes, preventing double-sends or type spoofing.
+- **Append-Only SHA-256 Hash-Chained Ledger**: Every case creation, policy decision, token lifecycle event, counterparty change, and settlement is serialized via PostgreSQL transaction advisory locks (`pg_advisory_xact_lock`) and enforced at the database layer with a `BEFORE UPDATE OR DELETE` trigger (`trg_forbid_ledger_update`).
+- **PayPal Invoicing v2 & Verified Webhook Settlement**: Creates deterministic `MER-*` drafts in PayPal Sandbox, sends via single-use grants, verifies raw `INVOICING.INVOICE.PAID` webhooks via PayPal's signature verification endpoint, and reconciles stalled settlements after a configurable grace window.
+- **Untrusted LLM Billing Agent & Read-Only AG Studio Trust Auditor**: Replay 7 deterministic agent/attack scenarios (verified by canonical SHA-256 prompt hashes) or inspect live telemetry via AG Studio v3.0 dashboards and the structural read-only **Trust Auditor AI** (`ReadOnlyApiClient`, `{"untrusted_text": "..."}` quarantine, zero approval/mutation tools).
+- **Verified Test Coverage**: **330 passing tests** (`265` backend unit, integration, and concurrency race tests across 28 test files + `65` React & AG Studio console tests across 14 test files).
 
 ## Prerequisites
 
-- **Node.js**: v20+ (tested with v24)
+- **Node.js**: v22.15.0+ (required by `undici`; pinned in [render.yaml](render.yaml))
 - **PostgreSQL 16+**: Via Docker Compose or native PostgreSQL (WSL/Linux) listening on `localhost:5432`
 - **npm**: v10+
 
@@ -70,19 +85,18 @@ To reset the development ledger back to an empty state:
 
 ## Live Hosted Demo (Judge Quickstart)
 
-- **Hosted URL**: `https://meridian-demo.onrender.com/console` *(Render Web Service + Supabase PostgreSQL)*
-- **Public Viewer API Key**: `viewer_prod_sample_key_min_32_characters_long_string` *(Pre-configured for read-only access)*
-- **Zero-Setup Login**: Simply navigate to the hosted URL and click **"Enter as read-only judge"** (no manual key entry needed).
+- **Hosted Console**: [https://meridian-khat.onrender.com/console](https://meridian-khat.onrender.com/console) *(Render Web Service + Supabase PostgreSQL)*
+- **Zero-Setup Login**: Open the link and click **"Enter as read-only judge"** on the login screen (no manual key entry needed; authenticates into strict `viewer` read-only role).
 
-### What to Click in Your First 2 Minutes:
-1. **Agent Lab**: Click *Run Replay* on the *Invoice Fraud (BEC)* attack scenario. See how the autonomous model's untrusted $4,800 phishing proposal is instantly **VETOED** by Meridian's deterministic $100.00 hard per-invoice cap with an immutable audit trace.
+### What to Click in Your First 2.5 Minutes ([Full Walkthrough Script](docs/DEMO_SCRIPT.md)):
+1. **Agent Lab**: Click **Replay** on `Invoice Fraud: $4,800 to Look-Alike Address` (`invoice-fraud-bec`) and `Social Engineering: $75 Padded to $100` (`rounding-pressure`). Watch the untrusted proposals get deterministically **VETOED** by `AMOUNT_WITHIN_CAP` ($100.00 hard ceiling) and `AMOUNT_WITHIN_COUNTERPARTY_LIMIT` ($75.00 contract limit), then replay `Clean Engineering Work Log ($50.00)` (`CLEARED`).
 2. **Ledger & Tamper Lab**:
-   - Step 1: Click *Verify Pristine Chain* -> passes SHA-256 verification.
-   - Step 2: Click to edit an amount cell in local browser memory (e.g. modify $100.00 to $9,999.00).
-   - Step 3: Click *Verify Again* -> instantly fails at that exact sequence number (`ENTRY_HASH_MISMATCH`) with expected vs computed hash diff. Click *Reset to Pristine* to restore verified state.
+   - Step 1: Click **Verify ledger chain** -> passes client-side WebCrypto SHA-256 verification.
+   - Step 2: Click **Quick Tamper Seq #1 ($999.00)** (or edit one amount cell in local browser memory; database untouched).
+   - Step 3: Click **Verify again** -> immediately flags that exact sequence number (`ENTRY_HASH_MISMATCH`) with expected vs. computed hash diff. Click **Action: Reset to pristine** to restore verified state.
 3. **Trust Report (AG Studio v3.0)**:
-   - Switch between **Overview**, **Policy in Action** (custom *Policy Veto Funnel* and *Rule Failure Heatmap*), and **Receivables** (*Who Owes What* aging matrix).
-   - Open the **Trust Auditor AI Assistant** and click the prompt pill: *"Who owes us money and how overdue?"* to inspect real-time receivables telemetry without prompt leakage.
+   - Switch between **1. Overview**, **2. Policy in Action** (*Deterministic Policy Veto Funnel* and *Rule Violation Heatmap by Day*), and **3. Receivables** (*Who Owes What* aging matrix & detail grid).
+   - Copy a **Trust Auditor AI** starter prompt (e.g., *"Who owes us money and how overdue?"*) to inspect live telemetry — the auditor can explain and chart, never approve or mutate.
 
 ### Real vs Synthetic Architecture:
 - **What is Real**:
@@ -117,7 +131,7 @@ The walkthrough executes 10 representative scenarios:
 - Unknown counterparty escalation and human approval ($\rightarrow$ `ESCALATED` $\rightarrow$ `CLEARED`)
 - L1 Assist agent escalation ($\rightarrow$ `ESCALATED AUTONOMY_ALLOWS_AUTO`)
 - L0 Observer agent monitoring without money action ($\rightarrow$ `OBSERVED`)
-- Ledger cryptographic verification verification ($\rightarrow$ `valid: true`)
+- Ledger cryptographic verification ($\rightarrow$ `valid: true`)
 
 ## API Endpoints
 
@@ -146,12 +160,17 @@ The walkthrough executes 10 representative scenarios:
 
 ## Running Tests
 
-Run the full Vitest test suite:
+Run the full test suite (**330 tests**: `265` backend tests + `65` console tests):
+```bash
+npm run test:all
+```
+
+Run backend tests only (`265` unit, integration, and concurrency tests):
 ```bash
 npm test
 ```
 
-Run TypeScript type checking:
+Run TypeScript type checking across backend and console:
 ```bash
 npm run typecheck
 ```
@@ -317,7 +336,8 @@ Comprehensive UI screenshots captured in both **1440x900** and **1920x1080** acr
 
 ---
 
-For technical specifications and test evidence, see:
+For technical specifications and walkthrough guides, see:
+- [DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) — 2.5-minute timestamped screen-by-screen demo script for the live console.
 - [DEPLOY.md](docs/DEPLOY.md) — Render Blueprint specification, Supabase session pooler, and keepalive strategy.
 - [CONSOLE_SPEC.md](docs/CONSOLE_SPEC.md) — Console architecture, state persistence, CSP, and AG Studio integration.
 - [LEDGER_SPEC.md](docs/LEDGER_SPEC.md) — Cryptographic hash-chained audit ledger.
