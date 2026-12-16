@@ -3,6 +3,7 @@ import { api, clearStoredApiKey } from '../lib/api-client.js';
 import { StatusPill } from './StatusPill.js';
 import { LedgerIntegrityModal, VerifyResultData } from './LedgerIntegrityModal.js';
 import { SandboxModal } from './SandboxModal.js';
+import { MeridianMark } from './MeridianMark.js';
 import { MeridianWordmark } from './MeridianWordmark.js';
 
 export type ViewType =
@@ -126,7 +127,10 @@ export const Shell: React.FC<ShellProps> = ({
       {/* Sidebar */}
       <aside className="sidebar">
         <div className="sidebar-header">
-          <MeridianWordmark size="md" showSubtitle={true} />
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+            <MeridianMark size={28} />
+            <MeridianWordmark size="md" showSubtitle={true} showIcon={false} />
+          </div>
         </div>
 
         {/* Navigation order strictly conforming to Section C IA */}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api, setStoredApiKey } from '../lib/api-client.js';
+import { MeridianMark } from './MeridianMark.js';
 import { MeridianWordmark } from './MeridianWordmark.js';
 
 export interface LoginScreenProps {
@@ -89,7 +90,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         }}
       >
         <div style={{ marginBottom: 24, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <MeridianWordmark size="lg" showSubtitle={false} />
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+            <MeridianMark size={30} />
+            <MeridianWordmark size="lg" showSubtitle={false} showIcon={false} />
+          </div>
           <h1
             style={{
               fontSize: '1.2rem',

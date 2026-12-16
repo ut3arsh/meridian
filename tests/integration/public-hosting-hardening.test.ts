@@ -155,6 +155,9 @@ describe('Public Hosting Hardening, Health Checks & Error Masking (Task 6)', () 
       const res = await request(app).get('/favicon.ico');
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toContain('image/svg+xml');
+      const body = Buffer.isBuffer(res.body) ? res.body.toString('utf8') : (res.text ?? String(res.body));
+      expect(body).toContain('viewBox="0 0 32 32"');
+      expect(body).toContain('#10B981');
     });
   });
 

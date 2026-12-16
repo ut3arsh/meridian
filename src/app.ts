@@ -72,7 +72,7 @@ export function createApp(): Express {
     res.setHeader('Content-Type', 'image/svg+xml');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.status(200).send(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="5" fill="#0b0f17"/><circle cx="12" cy="12" r="8.5" stroke="#9ca3af" stroke-width="1.5"/><ellipse cx="12" cy="12" rx="4" ry="8.5" stroke="#3b82f6" stroke-width="1.5"/><line x1="12" y1="3.5" x2="12" y2="20.5" stroke="#3b82f6" stroke-width="1.5"/><circle cx="12" cy="12" r="2" fill="#3b82f6"/></svg>`
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none"><path d="M16 2.5C23.6 2.5 28.5 4.3 28.5 11.4V17.4C28.5 23.9 22.8 27.9 16 29.5C9.2 27.9 3.5 23.9 3.5 17.4V11.4C3.5 4.3 8.4 2.5 16 2.5Z" fill="#0B111E" stroke="#334155" stroke-width="1.5" /><path d="M16 6.8C10.8 9.8 10.8 22.2 16 25.2C21.2 22.2 21.2 9.8 16 6.8Z" stroke="#94A3B8" stroke-width="1.5" stroke-linejoin="round" /><line x1="16" y1="6.2" x2="16" y2="25.8" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round" /><circle cx="16" cy="16" r="3.5" fill="#0B111E" /><circle cx="16" cy="16" r="2.2" fill="#10B981" /></svg>`
     );
   });
 

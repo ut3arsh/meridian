@@ -194,4 +194,23 @@ describe('Console Auth & Role Gating', () => {
 
     rerender(<CaseQueueView role="viewer" />);
   });
+
+  it('renders Prime Meridian security crest emblem in both LoginScreen and Shell sidebar header', () => {
+    const { container: loginContainer } = render(<LoginScreen onLoginSuccess={vi.fn()} />);
+    const loginMark = loginContainer.querySelector('[data-testid="meridian-mark"]');
+    expect(loginMark).not.toBeNull();
+    expect(loginMark?.getAttribute('viewBox')).toBe('0 0 32 32');
+    expect(loginMark?.innerHTML).toContain('#10B981');
+    expect(screen.getAllByText(/^Meridian$/i).length).toBeGreaterThanOrEqual(1);
+
+    const { container: shellContainer } = render(
+      <Shell role="viewer" activeView="agents" onSelectView={vi.fn()} onLogout={vi.fn()}>
+        <div>Child</div>
+      </Shell>
+    );
+    const sidebarMark = shellContainer.querySelector('.sidebar-header [data-testid="meridian-mark"]');
+    expect(sidebarMark).not.toBeNull();
+    expect(sidebarMark?.getAttribute('viewBox')).toBe('0 0 32 32');
+    expect(sidebarMark?.innerHTML).toContain('#10B981');
+  });
 });
