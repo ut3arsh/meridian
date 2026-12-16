@@ -119,7 +119,7 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
       className="meridian-veto-funnel"
       data-testid="veto-funnel-widget"
       style={{
-        padding: '16px 20px',
+        padding: '12px 16px',
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
@@ -137,9 +137,10 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          paddingBottom: 10,
+          gap: 12,
+          paddingBottom: 8,
           borderBottom: '1px solid var(--color-border, #1e293b)',
-          marginBottom: 12,
+          marginBottom: 8,
         }}
       >
         <div>
@@ -170,6 +171,8 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
             backgroundColor: 'rgba(59, 130, 246, 0.12)',
             color: '#60a5fa',
             border: '1px solid rgba(59, 130, 246, 0.25)',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
         >
           {metrics.totalSubmitted} Total Cases
@@ -177,7 +180,7 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
       </div>
 
       {/* Horizontal Progress Bars */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1, justifyContent: 'center' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: 1, justifyContent: 'center' }}>
         {stages.map((stage) => (
           <div
             key={stage.label}

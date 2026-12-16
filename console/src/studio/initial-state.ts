@@ -115,10 +115,10 @@ export const DEFAULT_INITIAL_STATE: AgReportState<MeridianRegistry> = {
         },
       },
       widgetLayout: {
-        'veto-funnel-widget': { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 44 },
-        'rule-heatmap-widget': { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 44 },
-        'chart-rule-failures': { xTrack: 0, yTrack: 44, xSpan: 14, ySpan: 20 },
-        'chart-autonomy-mix': { xTrack: 14, yTrack: 44, xSpan: 10, ySpan: 20 },
+        'veto-funnel-widget': { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 46 },
+        'rule-heatmap-widget': { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 46 },
+        'chart-rule-failures': { xTrack: 0, yTrack: 46, xSpan: 14, ySpan: 20 },
+        'chart-autonomy-mix': { xTrack: 14, yTrack: 46, xSpan: 10, ySpan: 20 },
       },
       filter: {
         widget: {
@@ -169,8 +169,9 @@ export const DEFAULT_INITIAL_STATE: AgReportState<MeridianRegistry> = {
     },
   ],
   panels: {
+    ai: { collapsed: false },
     filters: { collapsed: true },
-    widgets: { collapsed: true },
+    edit: { collapsed: true },
     data: { collapsed: true },
   },
 };

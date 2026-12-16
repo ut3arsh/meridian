@@ -150,6 +150,12 @@ describe('Public Hosting Hardening, Health Checks & Error Masking (Task 6)', () 
       expect(subRes.status).toBe(404);
       expect(subRes.body.error.code).toBe('NOT_FOUND');
     });
+
+    it('serves inline SVG on GET /favicon.ico without 404 console errors', async () => {
+      const res = await request(app).get('/favicon.ico');
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toContain('image/svg+xml');
+    });
   });
 
   describe('4. Production Error Masking & Zero Sensitive Information Leakage', () => {

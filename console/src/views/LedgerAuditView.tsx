@@ -399,7 +399,7 @@ export const LedgerAuditView: React.FC = () => {
         </>
       ) : (
         /* --- GUIDED 3-STEP TAMPER LAB FLOW --- */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {/* Header & Reset Action */}
           <div
             className="card"
@@ -407,22 +407,24 @@ export const LedgerAuditView: React.FC = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              padding: '10px 16px',
               backgroundColor: 'var(--color-bg-card)',
               border: '1px solid var(--color-border)',
             }}
           >
             <div>
-              <h2 style={{ fontSize: '1.05rem', fontWeight: 600, margin: '0 0 4px 0' }}>
+              <h2 style={{ fontSize: '0.98rem', fontWeight: 600, margin: '0 0 2px 0' }}>
                 Tamper Lab: Interactive Chain Verification Walkthrough
               </h2>
-              <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: 0 }}>
-                Test Meridian&apos;s SHA-256 WebCrypto verification engine in 30 seconds. Follow the 3 numbered steps below.
+              <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', margin: 0 }}>
+                Test Meridian&apos;s SHA-256 WebCrypto verification engine locally without touching PostgreSQL.
               </p>
             </div>
             <button
               className="btn btn-secondary"
               onClick={loadTamperEntries}
               disabled={tamperLoading}
+              style={{ padding: '6px 12px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}
               title="Discard local memory changes and reload genuine server chain"
             >
               {tamperLoading ? 'Loading...' : 'Action: Reset to pristine'}
@@ -430,20 +432,15 @@ export const LedgerAuditView: React.FC = () => {
           </div>
 
           {/* Guided 3-Step Container */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-              gap: 14,
-            }}
-          >
+          <div className="tamper-steps-grid">
             {/* Step 1 */}
             <div
               className="card"
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 10,
+                gap: 6,
+                padding: '12px 14px',
                 border: activeStep === 1 ? '1.5px solid var(--color-accent)' : '1px solid var(--color-border)',
                 backgroundColor: activeStep === 1 ? 'var(--color-accent-light)' : 'var(--color-bg-card)',
               }}
@@ -454,29 +451,30 @@ export const LedgerAuditView: React.FC = () => {
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    width: 24,
-                    height: 24,
-                    borderRadius: 12,
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
                     backgroundColor: 'var(--color-accent)',
                     color: '#fff',
-                    fontSize: '0.8rem',
+                    fontSize: '0.75rem',
                     fontWeight: 700,
+                    flexShrink: 0,
                   }}
                 >
                   1
                 </span>
-                <h3 style={{ fontSize: '0.9rem', fontWeight: 600, margin: 0 }}>
+                <h3 style={{ fontSize: '0.86rem', fontWeight: 600, margin: 0 }}>
                   Step 1: Verify pristine chain (passes)
                 </h3>
               </div>
-              <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', margin: 0 }}>
-                Runs client-side WebCrypto SHA-256 verification against the unmodified server chain.
+              <p style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', margin: 0, lineHeight: 1.35 }}>
+                Verify unmodified SHA-256 chain entries via client WebCrypto.
               </p>
               <button
                 className="btn btn-primary"
                 onClick={handleStep1Verify}
                 disabled={tamperEntries.length === 0}
-                style={{ alignSelf: 'flex-start', fontSize: '0.82rem' }}
+                style={{ alignSelf: 'flex-start', fontSize: '0.78rem', padding: '5px 12px' }}
               >
                 Verify ledger chain
               </button>
@@ -484,19 +482,19 @@ export const LedgerAuditView: React.FC = () => {
               {tamperVerifyResult?.valid && (
                 <div
                   style={{
-                    padding: '8px 10px',
+                    padding: '6px 8px',
                     borderRadius: 4,
                     backgroundColor: 'var(--color-success-bg)',
                     border: '1px solid rgba(16, 185, 129, 0.4)',
-                    fontSize: '0.78rem',
+                    fontSize: '0.74rem',
                     color: '#10b981',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 3,
+                    gap: 2,
                   }}
                 >
                   <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                       <polyline points="20 6 9 17 4 12" />
                     </svg>
                     <span>Chain Verified (Passes)</span>
@@ -514,7 +512,8 @@ export const LedgerAuditView: React.FC = () => {
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 10,
+                gap: 6,
+                padding: '12px 14px',
                 border: activeStep === 2 ? '1.5px solid var(--color-accent)' : '1px solid var(--color-border)',
                 backgroundColor: activeStep === 2 ? 'var(--color-accent-light)' : 'var(--color-bg-card)',
               }}
@@ -525,23 +524,24 @@ export const LedgerAuditView: React.FC = () => {
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    width: 24,
-                    height: 24,
-                    borderRadius: 12,
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
                     backgroundColor: '#f59e0b',
                     color: '#000',
-                    fontSize: '0.8rem',
+                    fontSize: '0.75rem',
                     fontWeight: 700,
+                    flexShrink: 0,
                   }}
                 >
                   2
                 </span>
-                <h3 style={{ fontSize: '0.9rem', fontWeight: 600, margin: 0 }}>
+                <h3 style={{ fontSize: '0.86rem', fontWeight: 600, margin: 0 }}>
                   Step 2: Edit one amount inline below
                 </h3>
               </div>
-              <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', margin: 0 }}>
-                This is in <strong>local memory only</strong>, the server database is untouched. Select any row below or click the quick simulation button.
+              <p style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', margin: 0, lineHeight: 1.35 }}>
+                Mutates <strong>local memory only</strong>; database stays untouched.
               </p>
 
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -549,7 +549,7 @@ export const LedgerAuditView: React.FC = () => {
                   className="btn btn-secondary"
                   onClick={() => applyLocalAmountEdit('999.00')}
                   disabled={tamperEntries.length === 0}
-                  style={{ fontSize: '0.8rem' }}
+                  style={{ fontSize: '0.78rem', padding: '5px 12px' }}
                 >
                   Quick Tamper Seq #1 ($999.00)
                 </button>
@@ -558,11 +558,11 @@ export const LedgerAuditView: React.FC = () => {
               {tamperedSeq !== null && (
                 <div
                   style={{
-                    padding: '6px 10px',
+                    padding: '5px 8px',
                     borderRadius: 4,
                     backgroundColor: 'rgba(245, 158, 11, 0.12)',
                     border: '1px solid rgba(245, 158, 11, 0.3)',
-                    fontSize: '0.78rem',
+                    fontSize: '0.74rem',
                     color: '#f59e0b',
                   }}
                 >
@@ -577,7 +577,8 @@ export const LedgerAuditView: React.FC = () => {
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 10,
+                gap: 6,
+                padding: '12px 14px',
                 border: activeStep === 3 ? '1.5px solid #ef4444' : '1px solid var(--color-border)',
                 backgroundColor: activeStep === 3 ? 'rgba(239, 68, 68, 0.08)' : 'var(--color-bg-card)',
               }}
@@ -588,29 +589,30 @@ export const LedgerAuditView: React.FC = () => {
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    width: 24,
-                    height: 24,
-                    borderRadius: 12,
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
                     backgroundColor: '#ef4444',
                     color: '#fff',
-                    fontSize: '0.8rem',
+                    fontSize: '0.75rem',
                     fontWeight: 700,
+                    flexShrink: 0,
                   }}
                 >
                   3
                 </span>
-                <h3 style={{ fontSize: '0.9rem', fontWeight: 600, margin: 0 }}>
+                <h3 style={{ fontSize: '0.86rem', fontWeight: 600, margin: 0 }}>
                   Step 3: Verify again (fails)
                 </h3>
               </div>
-              <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', margin: 0 }}>
-                Re-computes SHA-256 hashes. Sequence N row highlights in red with reason code ENTRY_HASH_MISMATCH.
+              <p style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', margin: 0, lineHeight: 1.35 }}>
+                Recomputes digests and catches `ENTRY_HASH_MISMATCH`.
               </p>
               <button
                 className="btn btn-danger"
                 onClick={handleStep3VerifyAgain}
                 disabled={tamperEntries.length === 0}
-                style={{ alignSelf: 'flex-start', fontSize: '0.82rem' }}
+                style={{ alignSelf: 'flex-start', fontSize: '0.78rem', padding: '5px 12px' }}
               >
                 Verify again
               </button>
@@ -618,19 +620,19 @@ export const LedgerAuditView: React.FC = () => {
               {tamperVerifyResult && !tamperVerifyResult.valid && (
                 <div
                   style={{
-                    padding: '8px 10px',
+                    padding: '6px 8px',
                     borderRadius: 4,
                     backgroundColor: 'var(--color-danger-bg)',
                     border: '1px solid rgba(239, 68, 68, 0.4)',
-                    fontSize: '0.78rem',
+                    fontSize: '0.74rem',
                     color: 'var(--color-danger)',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 4,
+                    gap: 2,
                   }}
                 >
                   <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                       <line x1="18" y1="6" x2="6" y2="18" />
                       <line x1="6" y1="6" x2="18" y2="18" />
                     </svg>
@@ -650,54 +652,54 @@ export const LedgerAuditView: React.FC = () => {
               style={{
                 backgroundColor: 'rgba(239, 68, 68, 0.12)',
                 border: '1.5px solid #ef4444',
-                padding: '16px 20px',
+                padding: '10px 14px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
                 <StatusPill status="BROKEN" label="ENTRY_HASH_MISMATCH" />
-                <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, color: '#ef4444' }}>
+                <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: '#ef4444' }}>
                   Cryptographic Tamper Detected at Sequence #{tamperVerifyResult.firstBrokenSequence}
                 </h3>
               </div>
-              <p style={{ fontSize: '0.83rem', color: 'var(--color-text-muted)', margin: '0 0 12px 0' }}>
-                Meridian&apos;s WebCrypto verifier recomputed SHA-256 over all fields of Entry #{tamperVerifyResult.firstBrokenSequence}. The computed digest does not match the immutable cryptographic record.
+              <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', margin: '0 0 8px 0' }}>
+                Meridian&apos;s WebCrypto verifier recomputed SHA-256 over Entry #{tamperVerifyResult.firstBrokenSequence}; digest mismatches the immutable ledger record.
               </p>
 
               <div
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                  gap: 12,
+                  gap: 10,
                 }}
               >
                 <div
                   style={{
-                    padding: '10px 14px',
+                    padding: '7px 10px',
                     backgroundColor: 'var(--color-bg-sidebar)',
                     borderRadius: 6,
                     border: '1px solid var(--color-border)',
                   }}
                 >
-                  <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-dim)', marginBottom: 4 }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--color-text-dim)', marginBottom: 2 }}>
                     EXPECTED HASH (Recorded in Chain)
                   </div>
-                  <div className="font-mono" style={{ fontSize: '0.8rem', color: '#10b981', wordBreak: 'break-all' }}>
+                  <div className="font-mono" style={{ fontSize: '0.74rem', color: '#10b981', wordBreak: 'break-all' }}>
                     {tamperVerifyResult.expectedHash ?? 'None'}
                   </div>
                 </div>
 
                 <div
                   style={{
-                    padding: '10px 14px',
+                    padding: '7px 10px',
                     backgroundColor: 'var(--color-bg-sidebar)',
                     borderRadius: 6,
                     border: '1px solid #ef4444',
                   }}
                 >
-                  <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#ef4444', marginBottom: 4 }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 600, color: '#ef4444', marginBottom: 2 }}>
                     COMPUTED HASH (Recalculated from Modified Row)
                   </div>
-                  <div className="font-mono" style={{ fontSize: '0.8rem', color: '#ef4444', wordBreak: 'break-all' }}>
+                  <div className="font-mono" style={{ fontSize: '0.74rem', color: '#ef4444', wordBreak: 'break-all' }}>
                     {tamperVerifyResult.computedHash ?? 'None'}
                   </div>
                 </div>
@@ -706,14 +708,14 @@ export const LedgerAuditView: React.FC = () => {
           )}
 
           {/* Tamper Table & Inline Editor */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 12 }}>
             {/* Table of Entries */}
             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
               <div
                 style={{
-                  padding: '10px 14px',
+                  padding: '8px 12px',
                   borderBottom: '1px solid var(--color-border)',
-                  fontSize: '0.82rem',
+                  fontSize: '0.78rem',
                   fontWeight: 600,
                   color: 'var(--color-text-muted)',
                   display: 'flex',
@@ -722,19 +724,19 @@ export const LedgerAuditView: React.FC = () => {
                 }}
               >
                 <span>Click any row to edit its amount in local memory:</span>
-                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-dim)' }}>
+                <span style={{ fontSize: '0.74rem', color: 'var(--color-text-dim)' }}>
                   Total: {tamperEntries.length} entries
                 </span>
               </div>
 
-              <div style={{ overflowY: 'auto', maxHeight: 380 }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+              <div style={{ overflowY: 'auto', maxHeight: 245 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--color-border)', textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                      <th style={{ padding: '8px 12px' }}>Seq</th>
-                      <th style={{ padding: '8px 12px' }}>Action</th>
-                      <th style={{ padding: '8px 12px', textAlign: 'right' }}>Amount</th>
-                      <th style={{ padding: '8px 12px' }}>Hash Status</th>
+                      <th style={{ padding: '6px 10px' }}>Seq</th>
+                      <th style={{ padding: '6px 10px' }}>Action</th>
+                      <th style={{ padding: '6px 10px', textAlign: 'right' }}>Amount</th>
+                      <th style={{ padding: '6px 10px' }}>Hash Status</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -769,20 +771,20 @@ export const LedgerAuditView: React.FC = () => {
                             transition: 'background-color 0.15s ease',
                           }}
                         >
-                          <td className="tabular-nums" style={{ padding: '8px 12px', fontWeight: 600 }}>
+                          <td className="tabular-nums" style={{ padding: '5px 10px', fontWeight: 600 }}>
                             #{e.sequenceNum}
                           </td>
-                          <td style={{ padding: '8px 12px' }}>{e.actionType}</td>
-                          <td className="tabular-nums text-right" style={{ padding: '8px 12px', fontWeight: 600 }}>
+                          <td style={{ padding: '5px 10px' }}>{e.actionType}</td>
+                          <td className="tabular-nums text-right" style={{ padding: '5px 10px', fontWeight: 600 }}>
                             {e.amount !== null ? `$${Number(e.amount).toFixed(2)}` : '—'}
                           </td>
-                          <td style={{ padding: '8px 12px' }}>
+                          <td style={{ padding: '5px 10px' }}>
                             {isBroken ? (
                               <StatusPill status="BROKEN" label="ENTRY_HASH_MISMATCH" />
                             ) : isTamperedRow ? (
                               <span
                                 style={{
-                                  fontSize: '0.72rem',
+                                  fontSize: '0.7rem',
                                   fontWeight: 600,
                                   color: '#f59e0b',
                                   backgroundColor: 'rgba(245, 158, 11, 0.15)',
@@ -793,7 +795,7 @@ export const LedgerAuditView: React.FC = () => {
                                 EDITED (UNVERIFIED)
                               </span>
                             ) : (
-                              <span style={{ color: 'var(--color-text-dim)', fontSize: '0.78rem' }}>
+                              <span style={{ color: 'var(--color-text-dim)', fontSize: '0.76rem' }}>
                                 Pristine
                               </span>
                             )}
@@ -807,13 +809,13 @@ export const LedgerAuditView: React.FC = () => {
             </div>
 
             {/* Inline Amount Editor */}
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <h4 style={{ fontSize: '0.9rem', fontWeight: 600, margin: 0 }}>
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '12px 14px' }}>
+              <h4 style={{ fontSize: '0.86rem', fontWeight: 600, margin: 0 }}>
                 {selectedTamperIndex !== null
                   ? `Edit Sequence #${tamperEntries[selectedTamperIndex]?.sequenceNum} (Local Memory Only)`
                   : 'Inline Amount Editor (Local Memory)'}
               </h4>
-              <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', margin: 0 }}>
+              <p style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)', margin: 0 }}>
                 Changes made here exist only in browser RAM. No HTTP requests are sent to the backend.
               </p>
 
@@ -837,16 +839,16 @@ export const LedgerAuditView: React.FC = () => {
                   className="btn btn-primary"
                   onClick={() => applyLocalAmountEdit()}
                   disabled={!editedAmount || tamperEntries.length === 0}
-                  style={{ fontSize: '0.8rem' }}
+                  style={{ fontSize: '0.78rem', padding: '6px 12px' }}
                 >
                   Set Local Amount
                 </button>
               </div>
 
               {selectedTamperIndex !== null && (
-                <div style={{ fontSize: '0.76rem', color: 'var(--color-text-dim)', marginTop: 8 }}>
+                <div style={{ fontSize: '0.74rem', color: 'var(--color-text-dim)', marginTop: 2 }}>
                   <div>Action: {tamperEntries[selectedTamperIndex]?.actionType}</div>
-                  <div className="font-mono" style={{ marginTop: 4 }}>
+                  <div className="font-mono" style={{ marginTop: 2 }}>
                     Current Hash: {tamperEntries[selectedTamperIndex]?.currentHash.slice(0, 16)}...
                   </div>
                 </div>

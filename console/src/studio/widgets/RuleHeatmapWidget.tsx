@@ -137,7 +137,7 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
       className="meridian-rule-heatmap"
       data-testid="rule-heatmap-widget"
       style={{
-        padding: '16px 20px',
+        padding: '12px 16px',
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
@@ -154,9 +154,10 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: 10,
           borderBottom: '1px solid var(--color-border, #1e293b)',
-          paddingBottom: 10,
-          marginBottom: 12,
+          paddingBottom: 8,
+          marginBottom: 8,
         }}
       >
         <div>
@@ -195,11 +196,11 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
             <tr>
               <th
                 style={{
-                  padding: '6px 12px',
+                  padding: '4px 10px',
                   textAlign: 'left',
                   fontWeight: 600,
                   textTransform: 'uppercase',
-                  fontSize: '0.68rem',
+                  fontSize: '0.66rem',
                   letterSpacing: '0.05em',
                   color: 'var(--color-text-dim, #94a3b8)',
                   position: 'sticky',
@@ -207,7 +208,7 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
                   backgroundColor: 'var(--color-bg-card, #0f172a)',
                   zIndex: 2,
                   borderBottom: '1px solid var(--color-border, #1e293b)',
-                  minWidth: 260,
+                  minWidth: 205,
                 }}
               >
                 Policy Rule
@@ -216,14 +217,14 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
                 <th
                   key={day}
                   style={{
-                    padding: '6px 8px',
+                    padding: '4px 5px',
                     textAlign: 'center',
                     fontFamily: 'monospace',
-                    fontSize: '0.7rem',
+                    fontSize: '0.68rem',
                     color: 'var(--color-text-dim, #94a3b8)',
                     borderBottom: '1px solid var(--color-border, #1e293b)',
                     whiteSpace: 'nowrap',
-                    minWidth: 64,
+                    minWidth: 44,
                   }}
                   title={day}
                 >
@@ -245,7 +246,7 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
                   {/* Sticky left rule cell: Plain English label with ID secondary */}
                   <td
                     style={{
-                      padding: '6px 12px',
+                      padding: '3px 10px',
                       position: 'sticky',
                       left: 0,
                       backgroundColor: 'var(--color-bg-card, #0f172a)',
@@ -253,11 +254,11 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontWeight: 600, color: 'var(--color-text, #f8fafc)', fontSize: '0.75rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.22 }}>
+                      <span style={{ fontWeight: 600, color: 'var(--color-text, #f8fafc)', fontSize: '0.73rem' }}>
                         {meta.label}
                       </span>
-                      <span style={{ fontSize: '0.65rem', fontFamily: 'monospace', color: 'var(--color-text-dim, #94a3b8)' }}>
+                      <span style={{ fontSize: '0.62rem', fontFamily: 'monospace', color: 'var(--color-text-dim, #94a3b8)' }}>
                         {ruleId}
                       </span>
                     </div>
@@ -268,12 +269,12 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
                     const count = matrix[ruleId]?.[day] ?? 0;
                     const style = getCellColor(count);
                     return (
-                      <td key={day} style={{ padding: '4px 6px', textAlign: 'center' }}>
+                      <td key={day} style={{ padding: '2px 4px', textAlign: 'center' }}>
                         <div
                           style={{
                             margin: '0 auto',
-                            width: 36,
-                            height: 26,
+                            width: 30,
+                            height: 21,
                             borderRadius: 4,
                             display: 'flex',
                             alignItems: 'center',

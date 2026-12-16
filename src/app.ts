@@ -67,6 +67,15 @@ export function createApp(): Express {
   app.use('/', healthRouter);
   app.use('/api', healthRouter);
 
+  // Clean inline SVG favicon to avoid browser 404 console noise on /favicon.ico
+  app.get('/favicon.ico', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.status(200).send(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="5" fill="#0b0f17"/><circle cx="12" cy="12" r="8.5" stroke="#9ca3af" stroke-width="1.5"/><ellipse cx="12" cy="12" rx="4" ry="8.5" stroke="#3b82f6" stroke-width="1.5"/><line x1="12" y1="3.5" x2="12" y2="20.5" stroke="#3b82f6" stroke-width="1.5"/><circle cx="12" cy="12" r="2" fill="#3b82f6"/></svg>`
+    );
+  });
+
   // Clearinghouse API Routes
   app.use('/api', meRouter);
   app.use('/api', agentRunRouter);

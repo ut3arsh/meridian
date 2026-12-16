@@ -75,24 +75,24 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
       if (stored) {
         const parsed = JSON.parse(stored) as AgReportState<MeridianRegistry>;
         if (parsed && Array.isArray(parsed.pages) && parsed.pages.length > 0) {
-          // Upgrade stale Policy in Action widget spans from earlier builds so all rows are visible
+          // Upgrade stale Policy in Action widget spans & panel collapse keys from earlier builds
           const policyPage = parsed.pages.find((p) => p.id === 'policy');
           if (policyPage?.widgetLayout) {
             const funnel = policyPage.widgetLayout['veto-funnel-widget'];
             const heatmap = policyPage.widgetLayout['rule-heatmap-widget'];
-            if ((funnel && funnel.ySpan < 40) || (heatmap && heatmap.ySpan < 40)) {
+            if ((funnel && funnel.ySpan < 46) || (heatmap && heatmap.ySpan < 46)) {
               policyPage.widgetLayout = {
                 ...policyPage.widgetLayout,
-                'veto-funnel-widget': { ...(funnel ?? { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 44 }), ySpan: 44 },
-                'rule-heatmap-widget': { ...(heatmap ?? { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 44 }), ySpan: 44 },
+                'veto-funnel-widget': { ...(funnel ?? { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 46 }), ySpan: 46 },
+                'rule-heatmap-widget': { ...(heatmap ?? { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 46 }), ySpan: 46 },
                 'chart-rule-failures': {
-                  ...(policyPage.widgetLayout['chart-rule-failures'] ?? { xTrack: 0, yTrack: 44, xSpan: 14, ySpan: 20 }),
-                  yTrack: 44,
+                  ...(policyPage.widgetLayout['chart-rule-failures'] ?? { xTrack: 0, yTrack: 46, xSpan: 14, ySpan: 20 }),
+                  yTrack: 46,
                   ySpan: 20,
                 },
                 'chart-autonomy-mix': {
-                  ...(policyPage.widgetLayout['chart-autonomy-mix'] ?? { xTrack: 14, yTrack: 44, xSpan: 10, ySpan: 20 }),
-                  yTrack: 44,
+                  ...(policyPage.widgetLayout['chart-autonomy-mix'] ?? { xTrack: 14, yTrack: 46, xSpan: 10, ySpan: 20 }),
+                  yTrack: 46,
                   ySpan: 20,
                 },
               };
@@ -112,6 +112,13 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
               };
             }
           }
+          parsed.panels = {
+            ...parsed.panels,
+            ai: { ...(parsed.panels?.ai ?? {}), collapsed: false },
+            filters: { ...(parsed.panels?.filters ?? {}), collapsed: true },
+            edit: { ...(parsed.panels?.edit ?? {}), collapsed: true },
+            data: { ...(parsed.panels?.data ?? {}), collapsed: true },
+          };
           return parsed;
         }
       }
@@ -257,17 +264,78 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
     [dataSnapshot]
   );
 
+  const pendingPromptRef = useRef<string | null>(null);
+
+  const applyAuditorPanelsState = useCallback((promptText?: string | null) => {
+    const apply = () => {
+      if (studioRef.current?.api) {
+        try {
+          const cur = studioRef.current.api.getState();
+          studioRef.current.api.setState({
+            ...cur,
+            panels: {
+              ...cur.panels,
+              ai: { ...(cur.panels?.ai ?? {}), collapsed: false },
+              filters: { ...(cur.panels?.filters ?? {}), collapsed: true },
+              edit: { ...(cur.panels?.edit ?? {}), collapsed: true },
+              data: { ...(cur.panels?.data ?? {}), collapsed: true },
+            },
+          });
+        } catch (err) {
+          console.warn('[TrustReport] Failed to apply AI panel layout:', err);
+        }
+      }
+      const promptToFill = promptText ?? pendingPromptRef.current;
+      if (promptToFill && typeof document !== 'undefined') {
+        const input = document.querySelector<HTMLTextAreaElement>(
+          'textarea[placeholder="Ask the AI Assistant..."]'
+        );
+        if (input) {
+          input.value = promptToFill;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
+          pendingPromptRef.current = null;
+        }
+      }
+    };
+
+    apply();
+    const rafId = requestAnimationFrame(() => {
+      requestAnimationFrame(apply);
+    });
+    const timerId = setTimeout(apply, 60);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timerId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (studioMode !== 'edit' || dataSources.sources.length === 0) return;
+    return applyAuditorPanelsState();
+  }, [studioMode, dataSources.sources.length, applyAuditorPanelsState]);
+
+  const handleToggleCustomize = useCallback(() => {
+    setStudioMode((prev) => (prev === 'view' ? 'edit' : 'view'));
+  }, []);
+
   const handleCopyPrompt = (promptText: string) => {
     navigator.clipboard?.writeText(promptText).catch(() => {});
     setCopiedPrompt(promptText);
     setTimeout(() => setCopiedPrompt(null), 2500);
+    pendingPromptRef.current = promptText;
+    if (studioMode === 'edit') {
+      applyAuditorPanelsState(promptText);
+    } else {
+      setStudioMode('edit');
+    }
   };
 
   return (
     <div
       className="meridian-trust-report flex flex-col gap-3 h-full"
       data-testid="trust-report-view"
-      style={{ minHeight: '800px', width: '100%' }}
+      style={{ minHeight: 0, flex: 1, width: '100%' }}
     >
       {error && (
         <ErrorAlert
@@ -357,7 +425,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
           {/* Studio View / Edit (Customize) Mode Toggle */}
           <button
             type="button"
-            onClick={() => setStudioMode((prev) => (prev === 'view' ? 'edit' : 'view'))}
+            onClick={handleToggleCustomize}
             className={`btn ${studioMode === 'edit' ? 'btn-primary' : 'btn-secondary'}`}
             style={{
               padding: '6px 12px',
@@ -591,9 +659,26 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
             >
               Read-only assistant. It can explain and chart, never approve.
             </span>
+            <button
+              type="button"
+              data-testid="open-ai-auditor-btn"
+              onClick={handleToggleCustomize}
+              style={{
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                padding: '3px 10px',
+                borderRadius: 4,
+                border: '1px solid rgba(99, 102, 241, 0.35)',
+                backgroundColor: studioMode === 'edit' ? 'rgba(99, 102, 241, 0.22)' : 'rgba(99, 102, 241, 0.1)',
+                color: '#a5b4fc',
+                cursor: 'pointer',
+              }}
+            >
+              {studioMode === 'edit' ? 'Close AI Auditor' : 'Open AI Auditor'}
+            </button>
             {copiedPrompt && (
               <span style={{ color: '#10b981', fontWeight: 600, fontSize: '0.72rem' }}>
-                Copied to clipboard! Paste into Auditor chat.
+                Loaded into Auditor AI & copied!
               </span>
             )}
           </div>
@@ -667,7 +752,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
       {dataSources.sources.length > 0 && (
         <div
           className="flex-1 rounded-lg border border-gray-800 overflow-hidden bg-gray-950"
-          style={{ minHeight: '700px', height: 'calc(100vh - 230px)' }}
+          style={{ minHeight: '600px', height: 'calc(100vh - 280px)' }}
         >
           <AgStudioProvider
             licenseKey={import.meta.env.VITE_AG_LICENSE_KEY || undefined}

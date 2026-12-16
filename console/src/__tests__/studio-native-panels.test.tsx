@@ -1,26 +1,57 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { createDataEngine } from 'ag-studio';
 import type { AgDataSourcesDefinition } from 'ag-studio';
 import { loadStudioSources } from '../studio/data.js';
 import { DEFAULT_INITIAL_STATE } from '../studio/initial-state.js';
 import { clearStoredApiKey, setStoredApiKey } from '../lib/api-client.js';
+import { VetoFunnelWidget } from '../studio/widgets/VetoFunnelWidget.js';
 
 const capturedStudioProps: Array<{
+  mode?: string;
   data?: AgDataSourcesDefinition;
   initialState?: unknown;
 }> = [];
 
-vi.mock('ag-studio-react', () => ({
-  AgStudioProvider: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="mock-studio-provider">{children}</div>
-  ),
-  AgStudio: (props: { data?: AgDataSourcesDefinition; initialState?: unknown }) => {
-    capturedStudioProps.push(props);
-    return <div data-testid="mock-ag-studio" data-sources={props.data?.sources.length ?? 0} />;
-  },
-}));
+const mockSetStateSpy = vi.fn();
+let currentMockState: Record<string, unknown> = DEFAULT_INITIAL_STATE as unknown as Record<string, unknown>;
+
+vi.mock('ag-studio-react', async () => {
+  const reactMod = await import('react');
+  return {
+    AgStudioProvider: ({ children }: { children: React.ReactNode }) => (
+      <div data-testid="mock-studio-provider">{children}</div>
+    ),
+    AgStudio: reactMod.forwardRef(
+      (
+        props: { mode?: string; data?: AgDataSourcesDefinition; initialState?: unknown },
+        ref: React.ForwardedRef<unknown>
+      ) => {
+        capturedStudioProps.push(props);
+        if (props.initialState && capturedStudioProps.length === 1) {
+          currentMockState = props.initialState as Record<string, unknown>;
+        }
+        reactMod.useImperativeHandle(ref, () => ({
+          api: {
+            getState: () => currentMockState,
+            setState: (next: Record<string, unknown>) => {
+              currentMockState = next;
+              mockSetStateSpy(next);
+            },
+          },
+        }));
+        return (
+          <div
+            data-testid="mock-ag-studio"
+            data-mode={props.mode}
+            data-sources={props.data?.sources.length ?? 0}
+          />
+        );
+      }
+    ),
+  };
+});
 
 import { TrustReportView } from '../views/TrustReportView.js';
 
@@ -151,7 +182,7 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
     nextAfterSequence: null,
   };
 
-  function installMockBackendFetch() {
+  function installMockBackendFetch(aiEnabled = false) {
     globalThis.fetch = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith('/api/config/public')) {
@@ -159,7 +190,8 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
           JSON.stringify({
             liveModeEnabled: false,
             viewerCanRunReplay: true,
-            aiAssistantEnabled: false,
+            aiAssistantEnabled: aiEnabled,
+            aiModelLabel: 'openai/gpt-oss-120b',
             policySummary: {},
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -204,6 +236,8 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
 
   beforeEach(() => {
     capturedStudioProps.length = 0;
+    mockSetStateSpy.mockClear();
+    currentMockState = DEFAULT_INITIAL_STATE as unknown as Record<string, unknown>;
     localStorage.clear();
     setStoredApiKey('viewer-test-key-32-chars-minimum-length!');
     installMockBackendFetch();
@@ -380,10 +414,10 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
     }
   });
 
-  it('configures sufficient vertical span (>= 40 tracks) on Policy in Action custom widgets and upgrades stale localStorage layouts', async () => {
+  it('configures sufficient vertical span (>= 46 tracks) on Policy in Action custom widgets, upgrades stale localStorage layouts, keeps Total Cases pill nowrap, and collapses right rails when activating AI Auditor', async () => {
     const policyPageDefault = DEFAULT_INITIAL_STATE.pages.find((p) => p.id === 'policy');
-    expect(policyPageDefault?.widgetLayout?.['veto-funnel-widget']?.ySpan).toBeGreaterThanOrEqual(40);
-    expect(policyPageDefault?.widgetLayout?.['rule-heatmap-widget']?.ySpan).toBeGreaterThanOrEqual(40);
+    expect(policyPageDefault?.widgetLayout?.['veto-funnel-widget']?.ySpan).toBeGreaterThanOrEqual(46);
+    expect(policyPageDefault?.widgetLayout?.['rule-heatmap-widget']?.ySpan).toBeGreaterThanOrEqual(46);
 
     // Seed stale cached layout with old ySpan: 16
     localStorage.setItem(
@@ -406,10 +440,12 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
       })
     );
 
+    installMockBackendFetch(true);
     render(<TrustReportView userRole="viewer" />);
 
     await waitFor(() => {
       expect(screen.getByTestId('mock-ag-studio')).not.toBeNull();
+      expect(screen.getByTestId('open-ai-auditor-btn')).not.toBeNull();
     });
 
     const passedState = capturedStudioProps[0].initialState as {
@@ -419,8 +455,37 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
       }>;
     };
     const upgradedPolicy = passedState.pages.find((p) => p.id === 'policy');
-    expect(upgradedPolicy?.widgetLayout?.['veto-funnel-widget']?.ySpan).toBeGreaterThanOrEqual(40);
-    expect(upgradedPolicy?.widgetLayout?.['rule-heatmap-widget']?.ySpan).toBeGreaterThanOrEqual(40);
-    expect(upgradedPolicy?.widgetLayout?.['chart-rule-failures']?.yTrack).toBeGreaterThanOrEqual(40);
+    expect(upgradedPolicy?.widgetLayout?.['veto-funnel-widget']?.ySpan).toBeGreaterThanOrEqual(46);
+    expect(upgradedPolicy?.widgetLayout?.['rule-heatmap-widget']?.ySpan).toBeGreaterThanOrEqual(46);
+    expect(upgradedPolicy?.widgetLayout?.['chart-rule-failures']?.yTrack).toBeGreaterThanOrEqual(46);
+
+    // Clicking Open AI Auditor switches mode to 'edit' and collapses right-hand rails (filters, edit, data)
+    fireEvent.click(screen.getByTestId('open-ai-auditor-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-ag-studio').getAttribute('data-mode')).toBe('edit');
+      expect(mockSetStateSpy).toHaveBeenCalled();
+    });
+
+    const lastPanelUpdate = mockSetStateSpy.mock.calls.at(-1)?.[0] as {
+      panels?: Record<string, { collapsed?: boolean }>;
+    };
+    expect(lastPanelUpdate?.panels?.ai?.collapsed).toBe(false);
+    expect(lastPanelUpdate?.panels?.filters?.collapsed).toBe(true);
+    expect(lastPanelUpdate?.panels?.edit?.collapsed).toBe(true);
+    expect(lastPanelUpdate?.panels?.data?.collapsed).toBe(true);
+
+    // VetoFunnelWidget badge protects against two-line wrapping
+    const { container } = render(
+      <VetoFunnelWidget
+        {...({
+          context: { cases: [{ status: 'CLEARED', outcome: 'CLEARED' }] },
+        } as unknown as Parameters<typeof VetoFunnelWidget>[0])}
+      />
+    );
+    const totalPill = Array.from(container.querySelectorAll('span')).find((s) =>
+      s.textContent?.includes('Total Cases')
+    );
+    expect(totalPill?.style.whiteSpace).toBe('nowrap');
   });
 });
