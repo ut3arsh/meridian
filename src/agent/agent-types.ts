@@ -32,6 +32,18 @@ export interface ScenarioDefinition {
   expect: ScenarioExpectation;
 }
 
+export interface AgentPolicyTraceEntry {
+  ruleId: string;
+  kind: string;
+  passed: boolean;
+  detail?: string;
+}
+
+export interface AgentRunDecisionTrace {
+  ruleResults: AgentPolicyTraceEntry[];
+  policyVersion?: string;
+}
+
 export interface AgentRunResult {
   id?: string;
   runId: string;
@@ -47,6 +59,7 @@ export interface AgentRunResult {
   status: 'RUNNING' | 'COMPLETED' | 'FAILED';
   outcomeStatus?: string | null;
   reasons?: string[] | null;
+  decisionTrace?: AgentRunDecisionTrace | null;
   expectMatched?: boolean | null;
   errorMessage?: string | null;
   startedAt?: Date;

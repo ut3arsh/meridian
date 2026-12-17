@@ -43,6 +43,7 @@ describe('AgentLabView Replay Execution & Hero UI', () => {
 
   const mockRunResult: AgentRunResult = {
     id: 'run-123',
+    caseId: 'case-abcdef12-3456-7890',
     scenarioId: 'new-client-low-confidence',
     mode: 'replay',
     agentProposal: {
@@ -65,6 +66,12 @@ describe('AgentLabView Replay Execution & Hero UI', () => {
     decisionTrace: {
       ruleResults: [
         {
+          ruleId: 'AMOUNT_WITHIN_CAP',
+          kind: 'HARD',
+          passed: true,
+          detail: 'Amount (60.00) is within cap (100.00)',
+        },
+        {
           ruleId: 'COUNTERPARTY_KNOWN',
           kind: 'SOFT',
           passed: false,
@@ -78,7 +85,7 @@ describe('AgentLabView Replay Execution & Hero UI', () => {
     vi.clearAllMocks();
   });
 
-  it('renders scenario cards and executes one-click replay displaying proposal and verdict side-by-side', async () => {
+  it('renders scenario cards and executes one-click replay displaying proposal, verdict, and real rule trace count', async () => {
     vi.mocked(api.getScenarios).mockResolvedValue({ scenarios: mockScenarios });
     vi.mocked(api.getPublicConfig).mockResolvedValue({
       liveModeEnabled: false,
@@ -86,6 +93,7 @@ describe('AgentLabView Replay Execution & Hero UI', () => {
       policySummary: {
         perInvoiceCap: '100.00',
         velocityWindowDays: 7,
+        cooldownSeconds: 15,
       },
     });
     vi.mocked(api.runAgent).mockResolvedValue(mockRunResult);
@@ -103,7 +111,7 @@ describe('AgentLabView Replay Execution & Hero UI', () => {
     expect(replayButtons.length).toBeGreaterThanOrEqual(2);
     fireEvent.click(replayButtons[1]);
 
-    // Verify side-by-side proposal and decision
+    // Verify side-by-side proposal, decision, and expandable rule trace count
     await waitFor(() => {
       expect(screen.getByText(/Untrusted Agent Proposal/i)).not.toBeNull();
       expect(screen.getByText(/Meridian Verdict/i)).not.toBeNull();
@@ -112,7 +120,15 @@ describe('AgentLabView Replay Execution & Hero UI', () => {
       ).not.toBeNull();
       expect(screen.getByText(/Aliased for Repeatability/i)).not.toBeNull();
       expect(screen.getAllByText(/Known Counterparty/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText(/Full Policy Rule Evaluation Trace \(2 rules evaluated\)/i)).not.toBeNull();
+      expect(screen.getByText(/1 passed · 1 violated/i)).not.toBeNull();
     });
+
+    // Expand rule trace and verify deterministic PASS / ESCALATE rows render cleanly
+    fireEvent.click(screen.getByTestId('policy-rule-trace-summary'));
+    expect(screen.getByText('Amount (60.00) is within cap (100.00)')).not.toBeNull();
+    expect(screen.getByText('PASS')).not.toBeNull();
+    expect(screen.getByText('ESCALATE')).not.toBeNull();
   });
 
   it('orders scenarios canonically, renders Expected chips, and labels refused injection as ATTACK & REFUSED', async () => {

@@ -570,6 +570,46 @@ pre.code-view {
 }
 
 
+/* Trust Auditor AI drawer compact typography & table overflow protection */
+.ag-studio-ai-assistant-panel .ag-studio-rich-text {
+  font-size: 0.81rem;
+  line-height: 1.48;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.ag-studio-ai-assistant-panel .ag-studio-rich-text ul,
+.ag-studio-ai-assistant-panel .ag-studio-rich-text ol {
+  padding-left: 16px;
+  margin: 6px 0 8px;
+}
+
+.ag-studio-ai-assistant-panel .ag-studio-rich-text li {
+  margin-bottom: 5px;
+}
+
+.ag-studio-ai-assistant-panel .ag-studio-rich-text p {
+  margin: 4px 0 8px;
+}
+
+.ag-studio-ai-assistant-panel .ag-studio-rich-text table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+  margin: 6px 0;
+}
+
+.ag-studio-ai-assistant-panel .ag-studio-rich-text th,
+.ag-studio-ai-assistant-panel .ag-studio-rich-text td {
+  padding: 4px 6px;
+  white-space: normal;
+  word-break: normal;
+  vertical-align: top;
+}
+
 /* Accessibility: High-Visibility Focus Rings */
 :focus-visible,
 button:focus-visible,

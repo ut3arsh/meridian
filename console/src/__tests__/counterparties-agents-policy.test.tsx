@@ -273,6 +273,10 @@ describe('CounterpartiesAndAgentsView & PolicyView Backend Envelope Regression',
 
     expect(screen.getByText('1 / 7d')).not.toBeNull();
     expect(screen.getByText('15s')).not.toBeNull();
+    expect(screen.getByText('Agent Cooldown (15s)')).not.toBeNull();
+    expect(screen.getByText(/Enforces a 15-second cooldown period/i)).not.toBeNull();
+    expect(screen.queryByText(/Agent Cooldown \(60s\)/i)).toBeNull();
+    expect(screen.queryByText(/60-second cooldown/i)).toBeNull();
     expect(screen.getByText('0.700')).not.toBeNull();
     expect(screen.getByText('v1.0.0')).not.toBeNull();
     expect(screen.getByTestId('rule-hits-AMOUNT_WITHIN_CAP').textContent).toMatch(/4\s*triggers/i);

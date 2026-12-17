@@ -10,6 +10,7 @@ import { VetoFunnelWidget } from '../studio/widgets/VetoFunnelWidget.js';
 
 const capturedStudioProps: Array<{
   mode?: string;
+  panels?: { view?: { left?: string[]; right?: string[] }; edit?: { left?: string[]; right?: string[] } };
   data?: AgDataSourcesDefinition;
   initialState?: unknown;
 }> = [];
@@ -25,7 +26,12 @@ vi.mock('ag-studio-react', async () => {
     ),
     AgStudio: reactMod.forwardRef(
       (
-        props: { mode?: string; data?: AgDataSourcesDefinition; initialState?: unknown },
+        props: {
+          mode?: string;
+          panels?: { view?: { left?: string[]; right?: string[] }; edit?: { left?: string[]; right?: string[] } };
+          data?: AgDataSourcesDefinition;
+          initialState?: unknown;
+        },
         ref: React.ForwardedRef<unknown>
       ) => {
         capturedStudioProps.push(props);
@@ -249,11 +255,14 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
     localStorage.clear();
   });
 
-  it('populates AG Studio DataEngine cleanly for all 8 native widgets with explicit schemas', async () => {
+  it('populates AG Studio DataEngine cleanly for all native widgets and isolates settledAmount from vetoed proposals', async () => {
     const snapshot = await loadStudioSources();
     expect(snapshot.cases).toHaveLength(3);
     expect(snapshot.cases[0].outcome).toBe('CLEARED');
+    expect(snapshot.cases[0].settledAmount).toBe(0); // EXECUTED != SETTLED
     expect(snapshot.cases[1].reasons).toBe('AMOUNT_WITHIN_CAP');
+    expect(snapshot.cases[1].settledAmount).toBe(0); // VETOED never enters Settled Volume
+    expect(snapshot.cases[1].vetoedAmount).toBe(4800);
     expect(snapshot.ledger_events[0].sequence).toBe(1);
     expect(snapshot.agent_runs[0].outcome).toBe('VETOED');
     expect(snapshot.agent_runs[0].latencyMs).toBe(1200);
@@ -269,7 +278,7 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
       validationIssues.push(e);
     });
 
-    // Execute AgStudioQuery objects matching all 8 native AG Studio widgets across the 3 pages
+    // Execute AgStudioQuery objects matching native AG Studio widgets across the 3 pages
     const field = (sourceId: string, fieldName: string, aggregation?: 'count' | 'sum') => ({
       key: aggregation ? `${sourceId}.${fieldName}.${aggregation}` : `${sourceId}.${fieldName}`,
       sourceId,
@@ -286,7 +295,7 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
         },
         options: { shape: 'rows' },
       },
-      // 2. Overview KPI: Settled Volume ($)
+      // 2. Overview KPI: Total Evaluated Volume ($)
       {
         query: {
           axes: [],
@@ -294,15 +303,23 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
         },
         options: { shape: 'rows' },
       },
-      // 3. Overview Donut: Cases by Settlement Status
+      // 3. Overview KPI: Settled Volume ($) (strictly SETTLED only -> 0 here, excluding $4,800 BEC veto)
       {
         query: {
-          axes: [{ dimensions: [{ field: field('cases', 'status') }] }],
-          measures: [{ field: field('cases', 'amount', 'sum') }],
+          axes: [],
+          measures: [{ field: field('cases', 'settledAmount', 'sum') }],
         },
         options: { shape: 'rows' },
       },
-      // 4. Overview Column: Cases by Autonomy Tier
+      // 4. Overview Donut: Cases by Settlement Status (Count)
+      {
+        query: {
+          axes: [{ dimensions: [{ field: field('cases', 'status') }] }],
+          measures: [{ field: field('cases', 'id', 'count') }],
+        },
+        options: { shape: 'rows' },
+      },
+      // 5. Overview Column: Cases by Autonomy Tier
       {
         query: {
           axes: [{ dimensions: [{ field: field('cases', 'autonomyLevel') }] }],
@@ -310,7 +327,7 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
         },
         options: { shape: 'rows' },
       },
-      // 5. Overview Grid: Recent Clearinghouse Cases
+      // 6. Overview Grid: Recent Clearinghouse Cases
       {
         query: {
           projection: [
@@ -326,7 +343,7 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
         },
         options: { shape: 'rows' },
       },
-      // 6. Policy Bar Chart: Rule Violations by Rule ID (filtered to failed rules)
+      // 7. Policy Bar Chart: Rule Violations by Rule ID (filtered to failed rules)
       {
         query: {
           axes: [{ dimensions: [{ field: field('rule_results', 'ruleId') }] }],
@@ -338,7 +355,7 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
         },
         options: { shape: 'rows' },
       },
-      // 7. Policy Donut: Autonomy Distribution
+      // 8. Policy Donut: Autonomy Distribution
       {
         query: {
           axes: [{ dimensions: [{ field: field('cases', 'autonomyLevel') }] }],
@@ -346,7 +363,7 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
         },
         options: { shape: 'rows' },
       },
-      // 8. Receivables Grid: Outstanding Receivables Detail Grid
+      // 9. Receivables Grid: Outstanding Receivables Detail Grid
       {
         query: {
           projection: [
@@ -365,27 +382,30 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
     );
 
     expect(validationIssues).toHaveLength(0);
-    expect(results).toHaveLength(8);
+    expect(results).toHaveLength(9);
     for (const res of results) {
       expect(res.dataShape).toBe('rows');
       if (res.dataShape === 'rows') {
         expect(res.rows.length).toBeGreaterThan(0);
       }
     }
-    // KPI count = 3, KPI sum = 4953
+    // KPI count = 3, Total Evaluated sum = 4953, Settled Volume sum = 0 (excludes VETOED 4800)
     if (results[0].dataShape === 'rows') {
       expect(Object.values(results[0].rows[0])).toContain(3);
     }
     if (results[1].dataShape === 'rows') {
       expect(Object.values(results[1].rows[0])).toContain(4953);
     }
+    if (results[2].dataShape === 'rows') {
+      expect(Object.values(results[2].rows[0])).toContain(0);
+    }
     // Rule failures filtered by passed=false -> only 2 violations (AMOUNT_WITHIN_CAP, AUTONOMY_ALLOWS_AUTO)
-    if (results[5].dataShape === 'rows') {
-      expect(results[5].rows).toHaveLength(2);
+    if (results[6].dataShape === 'rows') {
+      expect(results[6].rows).toHaveLength(2);
     }
     // Receivables grid -> 1 row
-    if (results[7].dataShape === 'rows') {
-      expect(results[7].rows).toHaveLength(1);
+    if (results[8].dataShape === 'rows') {
+      expect(results[8].rows).toHaveLength(1);
     }
   });
 
@@ -418,6 +438,10 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
     const policyPageDefault = DEFAULT_INITIAL_STATE.pages.find((p) => p.id === 'policy');
     expect(policyPageDefault?.widgetLayout?.['veto-funnel-widget']?.ySpan).toBeGreaterThanOrEqual(46);
     expect(policyPageDefault?.widgetLayout?.['rule-heatmap-widget']?.ySpan).toBeGreaterThanOrEqual(46);
+    expect(policyPageDefault?.widgetLayout?.['rule-heatmap-widget']?.xSpan).toBe(13);
+
+    const receivablesPageDefault = DEFAULT_INITIAL_STATE.pages.find((p) => p.id === 'receivables');
+    expect(receivablesPageDefault?.widgetLayout?.['who-owes-what-widget']?.ySpan).toBeGreaterThanOrEqual(20);
 
     // Seed stale cached layout with old ySpan: 16
     localStorage.setItem(
@@ -427,6 +451,16 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
         selectedPageId: 'overview',
         pages: [
           {
+            id: 'overview',
+            widgets: {
+              'kpi-cleared': {
+                type: 'value',
+                dataMapping: { value: [{ id: 'cases.amount', aggregation: 'sum' }] },
+              },
+            },
+            widgetLayout: {},
+          },
+          {
             id: 'policy',
             widgets: {},
             widgetLayout: {
@@ -434,6 +468,14 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
               'rule-heatmap-widget': { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 16 },
               'chart-rule-failures': { xTrack: 0, yTrack: 16, xSpan: 14, ySpan: 16 },
               'chart-autonomy-mix': { xTrack: 14, yTrack: 16, xSpan: 10, ySpan: 16 },
+            },
+          },
+          {
+            id: 'receivables',
+            widgets: {},
+            widgetLayout: {
+              'who-owes-what-widget': { xTrack: 0, yTrack: 0, xSpan: 24, ySpan: 16 },
+              'grid-open-receivables': { xTrack: 0, yTrack: 16, xSpan: 24, ySpan: 18 },
             },
           },
         ],
@@ -451,21 +493,32 @@ describe('AG Studio Native Panels Data Binding & Policy Layout Regression', () =
     const passedState = capturedStudioProps[0].initialState as {
       pages: Array<{
         id: string;
-        widgetLayout?: Record<string, { ySpan: number; yTrack: number }>;
+        widgets?: Record<string, { dataMapping?: { value?: Array<{ id?: string }> } }>;
+        widgetLayout?: Record<string, { ySpan: number; yTrack: number; xSpan?: number }>;
       }>;
     };
+    const upgradedOverview = passedState.pages.find((p) => p.id === 'overview');
+    expect(upgradedOverview?.widgets?.['kpi-cleared']?.dataMapping?.value?.[0]?.id).toBe('cases.settledAmount');
+    expect(upgradedOverview?.widgets?.['kpi-evaluated']?.dataMapping?.value?.[0]?.id).toBe('cases.amount');
     const upgradedPolicy = passedState.pages.find((p) => p.id === 'policy');
     expect(upgradedPolicy?.widgetLayout?.['veto-funnel-widget']?.ySpan).toBeGreaterThanOrEqual(46);
     expect(upgradedPolicy?.widgetLayout?.['rule-heatmap-widget']?.ySpan).toBeGreaterThanOrEqual(46);
+    expect(upgradedPolicy?.widgetLayout?.['rule-heatmap-widget']?.xSpan).toBe(13);
     expect(upgradedPolicy?.widgetLayout?.['chart-rule-failures']?.yTrack).toBeGreaterThanOrEqual(46);
+    const upgradedReceivables = passedState.pages.find((p) => p.id === 'receivables');
+    expect(upgradedReceivables?.widgetLayout?.['who-owes-what-widget']?.ySpan).toBeGreaterThanOrEqual(20);
 
-    // Clicking Open AI Auditor switches mode to 'edit' and collapses right-hand rails (filters, edit, data)
+    // Clicking Open AI Auditor switches mode to 'edit', omits right-hand rails cleanly via panels prop, and keeps ai open
     fireEvent.click(screen.getByTestId('open-ai-auditor-btn'));
 
     await waitFor(() => {
       expect(screen.getByTestId('mock-ag-studio').getAttribute('data-mode')).toBe('edit');
       expect(mockSetStateSpy).toHaveBeenCalled();
     });
+
+    const latestStudioProps = capturedStudioProps.at(-1);
+    expect(latestStudioProps?.panels?.edit?.left).toEqual(['ai']);
+    expect(latestStudioProps?.panels?.edit?.right).toEqual([]);
 
     const lastPanelUpdate = mockSetStateSpy.mock.calls.at(-1)?.[0] as {
       panels?: Record<string, { collapsed?: boolean }>;

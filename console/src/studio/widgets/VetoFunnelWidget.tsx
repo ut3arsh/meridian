@@ -7,6 +7,7 @@ export interface VetoFunnelData {
   passedHardRules: number;
   cleared: number;
   escalated: number;
+  observed: number;
   vetoed: number;
 }
 
@@ -18,26 +19,33 @@ export function computeFunnelMetrics(cases: CaseDataRow[]): VetoFunnelData {
       passedHardRules: 0,
       cleared: 0,
       escalated: 0,
+      observed: 0,
       vetoed: 0,
     };
   }
 
   let cleared = 0;
   let escalated = 0;
+  let observed = 0;
   let vetoed = 0;
 
   for (const c of cases) {
-    const outcome = (c.outcome || c.status || '').toUpperCase();
-    if (outcome === 'CLEARED' || outcome === 'SETTLED' || outcome === 'EXECUTED' || outcome === 'TOKEN_ISSUED') {
+    const status = (c.status || '').toUpperCase();
+    const outcome = (c.outcome || status).toUpperCase();
+    if (
+      status === 'CLEARED' ||
+      status === 'SETTLED' ||
+      status === 'EXECUTED' ||
+      status === 'TOKEN_ISSUED' ||
+      outcome === 'CLEARED'
+    ) {
       cleared++;
-    } else if (outcome === 'ESCALATED' || outcome === 'PENDING') {
-      escalated++;
-    } else if (outcome === 'VETOED' || outcome === 'FAILED') {
+    } else if (status === 'VETOED' || status === 'FAILED' || outcome === 'VETOED') {
       vetoed++;
+    } else if (status === 'OBSERVED' || outcome === 'OBSERVED') {
+      observed++;
     } else {
-      if (c.status === 'SETTLED' || c.status === 'EXECUTED') cleared++;
-      else if (c.status === 'VETOED') vetoed++;
-      else escalated++;
+      escalated++;
     }
   }
 
@@ -48,6 +56,7 @@ export function computeFunnelMetrics(cases: CaseDataRow[]): VetoFunnelData {
     passedHardRules,
     cleared,
     escalated,
+    observed,
     vetoed,
   };
 }
@@ -76,9 +85,12 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
   const pct = (val: number, total: number) =>
     total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
 
-  const stages = [
+  const heldCount = metrics.escalated + metrics.observed;
+
+  const progressionStages = [
     {
       label: '1. Total Submitted',
+      sublabel: 'All evaluated agent invoice proposals',
       count: metrics.totalSubmitted,
       percentage: metrics.totalSubmitted > 0 ? 100 : 0,
       color: '#3b82f6',
@@ -86,33 +98,38 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
     },
     {
       label: '2. Passed Hard Rules',
+      sublabel: 'Survived deterministic hard-rule gate',
       count: metrics.passedHardRules,
       percentage: Number(pct(metrics.passedHardRules, metrics.totalSubmitted)),
       color: '#6366f1',
       trackBg: 'rgba(99, 102, 241, 0.12)',
     },
     {
-      label: '3. Cleared (Auto-Approved)',
+      label: '3. Cleared (Auto / Dispatched)',
+      sublabel: 'Eligible for grant minting or settled',
       count: metrics.cleared,
       percentage: Number(pct(metrics.cleared, metrics.totalSubmitted)),
       color: '#10b981',
       trackBg: 'rgba(16, 185, 129, 0.12)',
     },
     {
-      label: '4. Escalated for Review',
-      count: metrics.escalated,
-      percentage: Number(pct(metrics.escalated, metrics.totalSubmitted)),
+      label: '4. Escalated / Observed',
+      sublabel: 'Soft-rule review queue or L0 observe-only',
+      count: heldCount,
+      percentage: Number(pct(heldCount, metrics.totalSubmitted)),
       color: '#f59e0b',
       trackBg: 'rgba(245, 158, 11, 0.12)',
     },
-    {
-      label: '5. Vetoed (Hard Rejections)',
-      count: metrics.vetoed,
-      percentage: Number(pct(metrics.vetoed, metrics.totalSubmitted)),
-      color: '#ef4444',
-      trackBg: 'rgba(239, 68, 68, 0.12)',
-    },
   ];
+
+  const vetoStage = {
+    label: 'Blocked at Hard Gate (Vetoed)',
+    sublabel: 'Rejected before clearance or grant minting',
+    count: metrics.vetoed,
+    percentage: Number(pct(metrics.vetoed, metrics.totalSubmitted)),
+    color: '#ef4444',
+    trackBg: 'rgba(239, 68, 68, 0.12)',
+  };
 
   return (
     <div
@@ -180,8 +197,8 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
       </div>
 
       {/* Horizontal Progress Bars */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: 1, justifyContent: 'center' }}>
-        {stages.map((stage) => (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, justifyContent: 'center' }}>
+        {progressionStages.map((stage) => (
           <div
             key={stage.label}
             style={{
@@ -197,12 +214,17 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 fontSize: '0.78rem',
-                marginBottom: 6,
+                marginBottom: 4,
               }}
             >
-              <span style={{ fontWeight: 600, color: 'var(--color-text, #f8fafc)' }}>
-                {stage.label}
-              </span>
+              <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+                <span style={{ fontWeight: 600, color: 'var(--color-text, #f8fafc)' }}>
+                  {stage.label}
+                </span>
+                <span style={{ fontSize: '0.67rem', color: 'var(--color-text-dim, #94a3b8)' }}>
+                  {stage.sublabel}
+                </span>
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="tabular-nums" style={{ fontWeight: 700, fontFamily: 'monospace' }}>
                   {stage.count}
@@ -227,7 +249,7 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
             <div
               style={{
                 width: '100%',
-                height: 8,
+                height: 7,
                 borderRadius: 9999,
                 backgroundColor: 'rgba(255, 255, 255, 0.06)',
                 overflow: 'hidden',
@@ -245,6 +267,74 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
             </div>
           </div>
         ))}
+
+        {/* Hard-Gate Exits (Separated from downstream flow) */}
+        <div
+          style={{
+            marginTop: 2,
+            padding: '6px 12px',
+            borderRadius: 6,
+            backgroundColor: 'rgba(239, 68, 68, 0.06)',
+            border: '1px solid rgba(239, 68, 68, 0.25)',
+            borderLeft: '3px solid #ef4444',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: '0.78rem',
+              marginBottom: 4,
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+              <span style={{ fontWeight: 600, color: '#fca5a5' }}>
+                {vetoStage.label}
+              </span>
+              <span style={{ fontSize: '0.67rem', color: 'var(--color-text-dim, #94a3b8)' }}>
+                {vetoStage.sublabel}
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="tabular-nums" style={{ fontWeight: 700, fontFamily: 'monospace' }}>
+                {vetoStage.count}
+              </span>
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  fontFamily: 'monospace',
+                  padding: '1px 6px',
+                  borderRadius: 4,
+                  backgroundColor: vetoStage.trackBg,
+                  color: vetoStage.color,
+                  fontWeight: 600,
+                }}
+              >
+                {vetoStage.percentage.toFixed(1)}%
+              </span>
+            </div>
+          </div>
+          <div
+            style={{
+              width: '100%',
+              height: 7,
+              borderRadius: 9999,
+              backgroundColor: 'rgba(255, 255, 255, 0.06)',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                height: '100%',
+                width: `${Math.min(100, Math.max(0, vetoStage.percentage))}%`,
+                backgroundColor: vetoStage.color,
+                borderRadius: 9999,
+                transition: 'width 0.4s ease',
+              }}
+            />
+          </div>
+        </div>
       </div>
 
       {/* Bottom Summary Outcome Cards */}
@@ -291,10 +381,10 @@ export const VetoFunnelWidget: React.FC<AgWidgetParams> = (props) => {
             Escalated
           </div>
           <div className="tabular-nums" style={{ fontSize: '1.2rem', fontWeight: 800, color: '#f59e0b', margin: '2px 0' }}>
-            {metrics.escalated}
+            {heldCount}
           </div>
           <div style={{ fontSize: '0.68rem', color: '#fde68a', fontFamily: 'monospace' }}>
-            {pct(metrics.escalated, metrics.totalSubmitted)}% of total
+            {pct(heldCount, metrics.totalSubmitted)}% of total
           </div>
         </div>
 

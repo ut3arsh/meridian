@@ -6,6 +6,10 @@ export interface TrustSummaryDto {
   countsByStatus: Record<CaseStatus, number>;
   countsByAutonomy: Record<AutonomyLevel, number>;
   amountsByStatus: Record<CaseStatus, string>;
+  settledVolume: string;
+  executedReceivablesVolume: string;
+  vetoedVolume: string;
+  totalEvaluatedVolume: string;
   ruleFailureCounts: Record<string, number>;
   settledCount: number;
   avgTimeToSettleSeconds: number | null;
@@ -64,10 +68,12 @@ export async function getTrustSummary(): Promise<TrustSummaryDto> {
     _sum: { requestedAmount: true },
   });
 
+  let totalEvaluatedDecimal = new Prisma.Decimal(0);
   for (const g of statusGroups) {
     countsByStatus[g.status] = g._count.id;
     if (g._sum.requestedAmount !== null) {
       amountsByStatus[g.status] = g._sum.requestedAmount.toFixed(2);
+      totalEvaluatedDecimal = totalEvaluatedDecimal.add(g._sum.requestedAmount);
     }
   }
 
@@ -111,19 +117,28 @@ export async function getTrustSummary(): Promise<TrustSummaryDto> {
     }
   }
 
-  // 4. Settled count and average time-to-settle
-  const settledCases = await prisma.clearinghouseCase.findMany({
-    where: {
-      status: 'SETTLED',
-      settledAt: { not: null },
+  // 4. Settled count, settled volume, and average time-to-settle
+  const settledAllRows = await prisma.clearinghouseCase.findMany({
+    where: { status: 'SETTLED' },
+    select: {
+      createdAt: true,
+      settledAt: true,
+      requestedAmount: true,
+      settledAmount: true,
     },
-    select: { createdAt: true, settledAt: true },
   });
 
-  const settledCount = settledCases.length;
+  let settledVolumeDecimal = new Prisma.Decimal(0);
+  for (const row of settledAllRows) {
+    settledVolumeDecimal = settledVolumeDecimal.add(row.settledAmount ?? row.requestedAmount);
+  }
+  const settledVolume = settledVolumeDecimal.toFixed(2);
+
+  const settledWithTimestamps = settledAllRows.filter((row) => row.settledAt !== null);
+  const settledCount = settledWithTimestamps.length;
   let avgTimeToSettleSeconds: number | null = null;
   if (settledCount > 0) {
-    const totalDiffSeconds = settledCases.reduce((acc, row) => {
+    const totalDiffSeconds = settledWithTimestamps.reduce((acc, row) => {
       const diff = Math.max(0, (row.settledAt!.getTime() - row.createdAt.getTime()) / 1000);
       return acc + diff;
     }, 0);
@@ -137,6 +152,10 @@ export async function getTrustSummary(): Promise<TrustSummaryDto> {
     countsByStatus,
     countsByAutonomy,
     amountsByStatus,
+    settledVolume,
+    executedReceivablesVolume: amountsByStatus.EXECUTED,
+    vetoedVolume: amountsByStatus.VETOED,
+    totalEvaluatedVolume: totalEvaluatedDecimal.toFixed(2),
     ruleFailureCounts,
     settledCount,
     avgTimeToSettleSeconds,

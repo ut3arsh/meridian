@@ -70,13 +70,13 @@ export const WhoOwesWhatWidget: React.FC<AgWidgetParams> = (props) => {
       className="meridian-who-owes-what"
       data-testid="who-owes-what-widget"
       style={{
-        padding: '16px 20px',
+        padding: '12px 16px',
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
         fontFamily: '"Plus Jakarta Sans", sans-serif',
-        minHeight: '280px',
+        minHeight: '220px',
         backgroundColor: 'var(--color-bg-card, #0f172a)',
         color: 'var(--color-text, #f8fafc)',
       }}
@@ -89,9 +89,9 @@ export const WhoOwesWhatWidget: React.FC<AgWidgetParams> = (props) => {
           alignItems: 'center',
           justifyContent: 'space-between',
           borderBottom: '1px solid var(--color-border, #1e293b)',
-          paddingBottom: 12,
-          marginBottom: 12,
-          gap: 12,
+          paddingBottom: 8,
+          marginBottom: 8,
+          gap: 10,
         }}
       >
         <div>
@@ -183,12 +183,12 @@ export const WhoOwesWhatWidget: React.FC<AgWidgetParams> = (props) => {
                   letterSpacing: '0.05em',
                 }}
               >
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Counterparty</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>Owed Amount</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Invoices</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Oldest Age</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Aging Bucket</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>Classification</th>
+                <th style={{ padding: '5px 8px', fontWeight: 600 }}>Counterparty</th>
+                <th style={{ padding: '5px 8px', fontWeight: 600, textAlign: 'right' }}>Owed Amount</th>
+                <th style={{ padding: '5px 8px', fontWeight: 600, textAlign: 'center' }}>Invoices</th>
+                <th style={{ padding: '5px 8px', fontWeight: 600, textAlign: 'center' }}>Oldest Age</th>
+                <th style={{ padding: '5px 8px', fontWeight: 600, textAlign: 'center' }}>Aging Bucket</th>
+                <th style={{ padding: '5px 8px', fontWeight: 600, textAlign: 'center' }}>Classification</th>
               </tr>
             </thead>
             <tbody>
@@ -203,17 +203,17 @@ export const WhoOwesWhatWidget: React.FC<AgWidgetParams> = (props) => {
                       backgroundColor: isEven ? 'transparent' : 'rgba(255, 255, 255, 0.015)',
                     }}
                   >
-                    <td style={{ padding: '8px 10px' }}>
+                    <td style={{ padding: '5px 8px' }}>
                       <div style={{ fontWeight: 600, color: 'var(--color-text, #f8fafc)' }}>
                         {r.counterpartyName}
                       </div>
-                      <div style={{ fontSize: '0.7rem', fontFamily: 'monospace', color: 'var(--color-text-dim, #94a3b8)' }}>
+                      <div style={{ fontSize: '0.68rem', fontFamily: 'monospace', color: 'var(--color-text-dim, #94a3b8)' }}>
                         {r.counterpartyEmail}
                       </div>
                     </td>
                     <td
                       style={{
-                        padding: '8px 10px',
+                        padding: '5px 8px',
                         textAlign: 'right',
                         fontFamily: 'monospace',
                         fontVariantNumeric: 'tabular-nums',
@@ -223,17 +223,17 @@ export const WhoOwesWhatWidget: React.FC<AgWidgetParams> = (props) => {
                     >
                       ${r.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'center', fontFamily: 'monospace' }}>
+                    <td style={{ padding: '5px 8px', textAlign: 'center', fontFamily: 'monospace' }}>
                       {r.caseCount}
                     </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'center', fontFamily: 'monospace', color: 'var(--color-text-dim, #94a3b8)' }}>
+                    <td style={{ padding: '5px 8px', textAlign: 'center', fontFamily: 'monospace', color: 'var(--color-text-dim, #94a3b8)' }}>
                       {r.oldestAgeDays}d
                     </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                    <td style={{ padding: '5px 8px', textAlign: 'center' }}>
                       <span
                         style={{
                           display: 'inline-block',
-                          padding: '3px 8px',
+                          padding: '2px 8px',
                           borderRadius: 4,
                           fontSize: '0.7rem',
                           fontFamily: 'monospace',
@@ -246,7 +246,7 @@ export const WhoOwesWhatWidget: React.FC<AgWidgetParams> = (props) => {
                         {badge.label}
                       </span>
                     </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '5px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'inline-flex', gap: 6 }}>
                         {r.synthetic ? (
                           <span

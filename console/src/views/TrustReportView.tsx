@@ -9,6 +9,7 @@ import { AgStudio, AgStudioProvider } from 'ag-studio-react';
 import type {
   AgAiHarnessSetup,
   AgDataSourcesDefinition,
+  AgPanelConfig,
   AgReportState,
   AgStudioStateUpdatedEvent,
 } from 'ag-studio';
@@ -40,6 +41,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
   const studioRef = useRef<AgStudio<MeridianRegistry>>(null);
 
   const [studioMode, setStudioMode] = useState<'view' | 'edit'>('view');
+  const [panelPreset, setPanelPreset] = useState<'auditor' | 'customize'>('auditor');
   const [dataSnapshot, setDataSnapshot] = useState<StudioSourcesSnapshot | null>(null);
   const [dataSources, setDataSources] = useState<AgDataSourcesDefinition<MeridianRegistry>>({ sources: [] });
   const [loading, setLoading] = useState(true);
@@ -75,16 +77,77 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
       if (stored) {
         const parsed = JSON.parse(stored) as AgReportState<MeridianRegistry>;
         if (parsed && Array.isArray(parsed.pages) && parsed.pages.length > 0) {
+          // Upgrade stale Overview metrics & donut aggregation from earlier builds
+          const overviewPage = parsed.pages.find((p) => p.id === 'overview');
+          if (overviewPage?.widgets) {
+            const clearedWidget = overviewPage.widgets['kpi-cleared'] as
+              | { dataMapping?: { value?: Array<{ id?: string; aggregation?: string }> }; format?: { title?: { text?: string } } }
+              | undefined;
+            const statusChart = overviewPage.widgets['chart-status-mix'] as
+              | { dataMapping?: { valueKey?: Array<{ id?: string; aggregation?: string }> } }
+              | undefined;
+            const needsVolumeUpgrade =
+              clearedWidget?.dataMapping?.value?.[0]?.id === 'cases.amount' ||
+              !overviewPage.widgets['kpi-evaluated'] ||
+              statusChart?.dataMapping?.valueKey?.[0]?.id === 'cases.amount';
+
+            if (needsVolumeUpgrade) {
+              overviewPage.widgets = {
+                ...overviewPage.widgets,
+                'kpi-cleared': {
+                  type: 'value',
+                  dataMapping: {
+                    value: [{ id: 'cases.settledAmount', aggregation: 'sum' }],
+                  },
+                  format: {
+                    title: { enabled: true, text: 'Settled Volume ($)' },
+                  },
+                },
+                'kpi-evaluated': {
+                  type: 'value',
+                  dataMapping: {
+                    value: [{ id: 'cases.amount', aggregation: 'sum' }],
+                  },
+                  format: {
+                    title: { enabled: true, text: 'Total Evaluated Volume ($)' },
+                  },
+                },
+                'chart-status-mix': {
+                  type: 'donut-chart',
+                  dataMapping: {
+                    categoryKey: [{ id: 'cases.status' }],
+                    valueKey: [{ id: 'cases.id', aggregation: 'count' }],
+                  },
+                  format: {
+                    title: { enabled: true, text: 'Cases by Settlement Status' },
+                  },
+                },
+              };
+              overviewPage.widgetLayout = {
+                ...overviewPage.widgetLayout,
+                'kpi-cases': { xTrack: 0, yTrack: 0, xSpan: 8, ySpan: 6 },
+                'kpi-cleared': { xTrack: 8, yTrack: 0, xSpan: 8, ySpan: 6 },
+                'kpi-evaluated': { xTrack: 16, yTrack: 0, xSpan: 8, ySpan: 6 },
+                'chart-status-mix': { xTrack: 0, yTrack: 6, xSpan: 12, ySpan: 14 },
+                'chart-autonomy': { xTrack: 12, yTrack: 6, xSpan: 12, ySpan: 14 },
+                'grid-cases-overview': { xTrack: 0, yTrack: 20, xSpan: 24, ySpan: 16 },
+              };
+            }
+          }
+
           // Upgrade stale Policy in Action widget spans & panel collapse keys from earlier builds
           const policyPage = parsed.pages.find((p) => p.id === 'policy');
           if (policyPage?.widgetLayout) {
             const funnel = policyPage.widgetLayout['veto-funnel-widget'];
             const heatmap = policyPage.widgetLayout['rule-heatmap-widget'];
-            if ((funnel && funnel.ySpan < 46) || (heatmap && heatmap.ySpan < 46)) {
+            if (
+              (funnel && (funnel.ySpan < 46 || funnel.xSpan !== 11)) ||
+              (heatmap && (heatmap.ySpan < 46 || heatmap.xSpan !== 13))
+            ) {
               policyPage.widgetLayout = {
                 ...policyPage.widgetLayout,
-                'veto-funnel-widget': { ...(funnel ?? { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 46 }), ySpan: 46 },
-                'rule-heatmap-widget': { ...(heatmap ?? { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 46 }), ySpan: 46 },
+                'veto-funnel-widget': { ...(funnel ?? { xTrack: 0, yTrack: 0, xSpan: 11, ySpan: 46 }), xTrack: 0, xSpan: 11, ySpan: 46 },
+                'rule-heatmap-widget': { ...(heatmap ?? { xTrack: 11, yTrack: 0, xSpan: 13, ySpan: 46 }), xTrack: 11, xSpan: 13, ySpan: 46 },
                 'chart-rule-failures': {
                   ...(policyPage.widgetLayout['chart-rule-failures'] ?? { xTrack: 0, yTrack: 46, xSpan: 14, ySpan: 20 }),
                   yTrack: 46,
@@ -108,6 +171,22 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
                       model: { operator: 'isFalse' },
                     },
                   ],
+                },
+              };
+            }
+          }
+
+          // Upgrade Receivables height so all 3 counterparties render without inner clipping
+          const receivablesPage = parsed.pages.find((p) => p.id === 'receivables');
+          if (receivablesPage?.widgetLayout) {
+            const matrixLayout = receivablesPage.widgetLayout['who-owes-what-widget'];
+            if (matrixLayout && matrixLayout.ySpan < 20) {
+              receivablesPage.widgetLayout = {
+                ...receivablesPage.widgetLayout,
+                'who-owes-what-widget': { ...matrixLayout, ySpan: 20 },
+                'grid-open-receivables': {
+                  ...(receivablesPage.widgetLayout['grid-open-receivables'] ?? { xTrack: 0, yTrack: 20, xSpan: 24, ySpan: 18 }),
+                  yTrack: 20,
                 },
               };
             }
@@ -315,15 +394,35 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
     return applyAuditorPanelsState();
   }, [studioMode, dataSources.sources.length, applyAuditorPanelsState]);
 
+  const handleOpenAuditor = useCallback(() => {
+    setPanelPreset('auditor');
+    setStudioMode((prev) => (prev === 'edit' && panelPreset === 'auditor' ? 'view' : 'edit'));
+  }, [panelPreset]);
+
   const handleToggleCustomize = useCallback(() => {
+    setPanelPreset('customize');
     setStudioMode((prev) => (prev === 'view' ? 'edit' : 'view'));
   }, []);
+
+  const studioPanelsConfig = useMemo<AgPanelConfig>(() => {
+    if (panelPreset === 'auditor') {
+      return {
+        view: { left: [], right: [] },
+        edit: { left: ['ai'], right: [] },
+      };
+    }
+    return {
+      view: { left: [], right: ['filters'] },
+      edit: { left: ['ai'], right: ['filters', 'edit', 'data'] },
+    };
+  }, [panelPreset]);
 
   const handleCopyPrompt = (promptText: string) => {
     navigator.clipboard?.writeText(promptText).catch(() => {});
     setCopiedPrompt(promptText);
     setTimeout(() => setCopiedPrompt(null), 2500);
     pendingPromptRef.current = promptText;
+    setPanelPreset('auditor');
     if (studioMode === 'edit') {
       applyAuditorPanelsState(promptText);
     } else {
@@ -662,19 +761,22 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
             <button
               type="button"
               data-testid="open-ai-auditor-btn"
-              onClick={handleToggleCustomize}
+              onClick={handleOpenAuditor}
               style={{
                 fontSize: '0.72rem',
                 fontWeight: 600,
                 padding: '3px 10px',
                 borderRadius: 4,
                 border: '1px solid rgba(99, 102, 241, 0.35)',
-                backgroundColor: studioMode === 'edit' ? 'rgba(99, 102, 241, 0.22)' : 'rgba(99, 102, 241, 0.1)',
+                backgroundColor:
+                  studioMode === 'edit' && panelPreset === 'auditor'
+                    ? 'rgba(99, 102, 241, 0.22)'
+                    : 'rgba(99, 102, 241, 0.1)',
                 color: '#a5b4fc',
                 cursor: 'pointer',
               }}
             >
-              {studioMode === 'edit' ? 'Close AI Auditor' : 'Open AI Auditor'}
+              {studioMode === 'edit' && panelPreset === 'auditor' ? 'Close AI Auditor' : 'Open AI Auditor'}
             </button>
             {copiedPrompt && (
               <span style={{ color: '#10b981', fontWeight: 600, fontSize: '0.72rem' }}>
@@ -752,7 +854,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
       {dataSources.sources.length > 0 && (
         <div
           className="flex-1 rounded-lg border border-gray-800 overflow-hidden bg-gray-950"
-          style={{ minHeight: '600px', height: 'calc(100vh - 280px)' }}
+          style={{ minHeight: '540px', height: 'calc(100vh - 275px)' }}
         >
           <AgStudioProvider
             licenseKey={import.meta.env.VITE_AG_LICENSE_KEY || undefined}
@@ -761,6 +863,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
             <AgStudio<MeridianRegistry>
               ref={studioRef}
               mode={studioMode}
+              panels={studioPanelsConfig}
               theme={meridianStudioTheme}
               data={dataSources}
               initialState={initialState}

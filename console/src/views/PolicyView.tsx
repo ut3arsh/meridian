@@ -232,7 +232,7 @@ export const PolicyView: React.FC = () => {
           </thead>
           <tbody>
             {rulesList.map((rule) => {
-              const meta = getRuleMeta(rule.name);
+              const meta = getRuleMeta(rule.name, policyData?.config);
               const hitCount = getRuleHitCount(rule.name, trustSummary?.ruleFailureCounts);
               return (
                 <tr key={rule.name} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>

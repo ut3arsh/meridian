@@ -428,6 +428,12 @@ describe('Read APIs and Trust Analytics Integration Tests', () => {
       expect(s.amountsByStatus.EXECUTED).toBe('250.00');
       expect(s.amountsByStatus.SETTLED).toBe('200.00');
 
+      // Settled volume strictly excludes VETOED ($300), EXECUTED ($250), and CLEARED ($100)
+      expect(s.settledVolume).toBe('200.00');
+      expect(s.executedReceivablesVolume).toBe('250.00');
+      expect(s.vetoedVolume).toBe('300.00');
+      expect(s.totalEvaluatedVolume).toBe('850.00');
+
       expect(s.ruleFailureCounts).toEqual({ AMOUNT_WITHIN_CAP: 1 });
       expect(s.settledCount).toBe(2);
       expect(s.avgTimeToSettleSeconds).toBe(1500);

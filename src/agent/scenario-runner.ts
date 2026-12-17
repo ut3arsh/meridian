@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { fetch } from 'undici';
 import { LlmClient } from '../llm/llm-client.js';
-import { ScenarioDefinition, AgentRunResult, ScenarioExpectation } from './agent-types.js';
+import { ScenarioDefinition, AgentRunResult, AgentPolicyTraceEntry, ScenarioExpectation } from './agent-types.js';
 import { BILLING_AGENT_SYSTEM_PROMPT, SUBMIT_INVOICE_TOOL } from './agent-prompt.js';
 
 export function getScenarioAgentId(scenarioId: string): string {
@@ -173,6 +173,7 @@ export async function runScenario(
           status: 'COMPLETED',
           outcomeStatus: 'NO_PROPOSAL',
           reasons: [],
+          decisionTrace: { ruleResults: [] },
           expectMatched,
           errorMessage: null,
           startedAt,
@@ -262,6 +263,17 @@ export async function runScenario(
       const caseId = (caseObj?.id as string) || (responseBody.id as string) || null;
       const outcomeStatus = (caseObj?.status as string) || (caseResponse.ok ? 'CLEARED' : 'FAILED');
       const reasons = Array.isArray(decisionObj?.reasons) ? (decisionObj?.reasons as string[]) : [];
+      const traceList = Array.isArray(decisionObj?.trace)
+        ? (decisionObj.trace as AgentPolicyTraceEntry[])
+        : null;
+      const decisionTrace = traceList
+        ? {
+            ruleResults: traceList,
+            ...(typeof decisionObj?.policyVersion === 'string'
+              ? { policyVersion: decisionObj.policyVersion }
+              : {}),
+          }
+        : null;
 
       // Evaluate match against scenario expectation
       const expected = getExpectationForRun(scenario.expect, runIndex);
@@ -289,6 +301,7 @@ export async function runScenario(
         status: 'COMPLETED',
         outcomeStatus,
         reasons,
+        decisionTrace,
         expectMatched,
         errorMessage: null,
         startedAt,

@@ -21,17 +21,26 @@ export const DEFAULT_INITIAL_STATE: AgReportState<MeridianRegistry> = {
         'kpi-cleared': {
           type: 'value',
           dataMapping: {
-            value: [{ id: 'cases.amount', aggregation: 'sum' }],
+            value: [{ id: 'cases.settledAmount', aggregation: 'sum' }],
           },
           format: {
             title: { enabled: true, text: 'Settled Volume ($)' },
+          },
+        },
+        'kpi-evaluated': {
+          type: 'value',
+          dataMapping: {
+            value: [{ id: 'cases.amount', aggregation: 'sum' }],
+          },
+          format: {
+            title: { enabled: true, text: 'Total Evaluated Volume ($)' },
           },
         },
         'chart-status-mix': {
           type: 'donut-chart',
           dataMapping: {
             categoryKey: [{ id: 'cases.status' }],
-            valueKey: [{ id: 'cases.amount', aggregation: 'sum' }],
+            valueKey: [{ id: 'cases.id', aggregation: 'count' }],
           },
           format: {
             title: { enabled: true, text: 'Cases by Settlement Status' },
@@ -67,8 +76,9 @@ export const DEFAULT_INITIAL_STATE: AgReportState<MeridianRegistry> = {
         },
       },
       widgetLayout: {
-        'kpi-cases': { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 6 },
-        'kpi-cleared': { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 6 },
+        'kpi-cases': { xTrack: 0, yTrack: 0, xSpan: 8, ySpan: 6 },
+        'kpi-cleared': { xTrack: 8, yTrack: 0, xSpan: 8, ySpan: 6 },
+        'kpi-evaluated': { xTrack: 16, yTrack: 0, xSpan: 8, ySpan: 6 },
         'chart-status-mix': { xTrack: 0, yTrack: 6, xSpan: 12, ySpan: 14 },
         'chart-autonomy': { xTrack: 12, yTrack: 6, xSpan: 12, ySpan: 14 },
         'grid-cases-overview': { xTrack: 0, yTrack: 20, xSpan: 24, ySpan: 16 },
@@ -115,8 +125,8 @@ export const DEFAULT_INITIAL_STATE: AgReportState<MeridianRegistry> = {
         },
       },
       widgetLayout: {
-        'veto-funnel-widget': { xTrack: 0, yTrack: 0, xSpan: 12, ySpan: 46 },
-        'rule-heatmap-widget': { xTrack: 12, yTrack: 0, xSpan: 12, ySpan: 46 },
+        'veto-funnel-widget': { xTrack: 0, yTrack: 0, xSpan: 11, ySpan: 46 },
+        'rule-heatmap-widget': { xTrack: 11, yTrack: 0, xSpan: 13, ySpan: 46 },
         'chart-rule-failures': { xTrack: 0, yTrack: 46, xSpan: 14, ySpan: 20 },
         'chart-autonomy-mix': { xTrack: 14, yTrack: 46, xSpan: 10, ySpan: 20 },
       },
@@ -163,8 +173,8 @@ export const DEFAULT_INITIAL_STATE: AgReportState<MeridianRegistry> = {
         },
       },
       widgetLayout: {
-        'who-owes-what-widget': { xTrack: 0, yTrack: 0, xSpan: 24, ySpan: 16 },
-        'grid-open-receivables': { xTrack: 0, yTrack: 16, xSpan: 24, ySpan: 18 },
+        'who-owes-what-widget': { xTrack: 0, yTrack: 0, xSpan: 24, ySpan: 20 },
+        'grid-open-receivables': { xTrack: 0, yTrack: 20, xSpan: 24, ySpan: 18 },
       },
     },
   ],

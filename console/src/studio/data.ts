@@ -8,6 +8,8 @@ export interface CaseDataRow {
   agentId: string;
   recipientEmail: string;
   amount: number;
+  settledAmount: number;
+  vetoedAmount: number;
   currency: string;
   status: string;
   autonomyLevel: string;
@@ -74,6 +76,8 @@ export const CASES_FIELDS: AgFieldDefinition<MeridianRegistry>[] = [
   { id: 'agentId', name: 'Agent ID', format: 'textFormat' },
   { id: 'recipientEmail', name: 'Recipient', format: 'textFormat' },
   { id: 'amount', name: 'Amount', format: 'currencyFormat' },
+  { id: 'settledAmount', name: 'Settled Amount', format: 'currencyFormat' },
+  { id: 'vetoedAmount', name: 'Blocked Amount', format: 'currencyFormat' },
   { id: 'currency', name: 'Currency', format: 'textFormat' },
   { id: 'status', name: 'Status', format: 'textFormat' },
   { id: 'autonomyLevel', name: 'Autonomy Level', format: 'textFormat' },
@@ -217,14 +221,27 @@ export async function fetchCasesPaged(
           )
         );
 
+        const safeAmount = isNaN(amountNum) ? 0 : amountNum;
+        const statusStr = String(item.status || '');
+        const statusUpper = statusStr.toUpperCase();
+        const settledNum =
+          item.settledAmount !== null && item.settledAmount !== undefined
+            ? Number(item.settledAmount)
+            : safeAmount;
+        const safeSettledAmount =
+          statusUpper === 'SETTLED' && !isNaN(settledNum) ? settledNum : 0;
+        const safeVetoedAmount = statusUpper === 'VETOED' ? safeAmount : 0;
+
         allCases.push({
           id: String(item.id || ''),
           createdAt: String(item.createdAt || new Date().toISOString()),
           agentId: String(item.agentId || ''),
           recipientEmail: String(item.recipientEmail || ''),
-          amount: isNaN(amountNum) ? 0 : amountNum,
+          amount: safeAmount,
+          settledAmount: safeSettledAmount,
+          vetoedAmount: safeVetoedAmount,
           currency: String(item.currency || 'USD'),
-          status: String(item.status || ''),
+          status: statusStr,
           autonomyLevel: String(item.autonomyLevel || ''),
           outcome: outcomeStr,
           reasons: reasonsJoined,

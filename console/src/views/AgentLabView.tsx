@@ -6,7 +6,7 @@ import {
   PublicConfigSchema,
 } from '../lib/api-client.js';
 import { StatusPill } from '../components/StatusPill.js';
-import { getRuleMeta, getStatusMeta } from '../lib/rule-labels.js';
+import { getRuleMeta, getStatusMeta, PolicyRuleMetaContext } from '../lib/rule-labels.js';
 import { z } from 'zod';
 
 export interface AgentLabViewProps {
@@ -121,10 +121,18 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
 
   const viewerCanReplay = role === 'admin' || (publicConfig?.viewerCanRunReplay ?? false);
   const liveEnabled = publicConfig?.liveModeEnabled ?? false;
+  const policyMeta = (publicConfig?.policySummary ?? undefined) as PolicyRuleMetaContext | undefined;
 
-  const ruleTraceResults = (runResult?.decisionTrace as {
-    ruleResults?: Array<{ ruleId: string; kind: string; passed: boolean; detail?: string }>;
-  })?.ruleResults ?? [];
+  const traceRaw = runResult?.decisionTrace as
+    | {
+        ruleResults?: Array<{ ruleId: string; kind: string; passed: boolean; detail?: string }>;
+        trace?: Array<{ ruleId: string; kind: string; passed: boolean; detail?: string }>;
+      }
+    | null
+    | undefined;
+  const ruleTraceResults = traceRaw?.ruleResults ?? traceRaw?.trace ?? [];
+  const passedTraceCount = ruleTraceResults.filter((r) => r.passed).length;
+  const failedTraceCount = ruleTraceResults.length - passedTraceCount;
 
   const sortedScenarios = useMemo(() => {
     return [...scenarios].sort((a, b) => {
@@ -557,6 +565,24 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
               <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', lineHeight: 1.4 }}>
                 {getStatusMeta(runResult.decisionOutcome).shortExplanation}
               </div>
+              {runResult.caseId && (
+                <div
+                  className="font-mono"
+                  data-testid="agent-run-case-ref"
+                  style={{
+                    fontSize: '0.72rem',
+                    color: 'var(--color-text-dim)',
+                    marginTop: 8,
+                    paddingTop: 6,
+                    borderTop: '1px solid var(--color-border)',
+                  }}
+                >
+                  Case {runResult.caseId.slice(0, 8)}
+                  {runResult.decisionOutcome === 'CLEARED'
+                    ? ' · Ready for single-use HMAC-SHA256 ExecutionGrant dispatch'
+                    : ''}
+                </div>
+              )}
             </div>
 
             {/* Plain-English Decision Reasons */}
@@ -571,7 +597,7 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {runResult.decisionReasons.map((reasonId, idx) => {
-                    const ruleMeta = getRuleMeta(reasonId);
+                    const ruleMeta = getRuleMeta(reasonId, policyMeta);
                     return (
                       <div
                         key={idx}
@@ -614,19 +640,36 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
             </div>
 
             {/* Expandable Full Policy Rules Trace */}
-            <details style={{ marginTop: 4 }}>
+            <details data-testid="policy-rule-trace-details" style={{ marginTop: 4 }}>
               <summary
+                data-testid="policy-rule-trace-summary"
                 style={{
                   fontSize: '0.8rem',
                   fontWeight: 600,
-                  color: 'var(--color-text-dim)',
+                  color: 'var(--color-text-muted)',
                   cursor: 'pointer',
                   userSelect: 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '8px 10px',
+                  borderRadius: 6,
+                  backgroundColor: 'var(--color-bg)',
+                  border: '1px solid var(--color-border)',
                 }}
               >
-                Full Policy Rule Evaluation Trace ({ruleTraceResults.length} rules evaluated)
+                <span>
+                  <span style={{ color: '#60a5fa', marginRight: 6 }}>▸</span>
+                  Full Policy Rule Evaluation Trace ({ruleTraceResults.length} rules evaluated)
+                </span>
+                {ruleTraceResults.length > 0 && (
+                  <span className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--color-text-dim)' }}>
+                    {passedTraceCount} passed · {failedTraceCount} violated
+                  </span>
+                )}
               </summary>
-              <div style={{ marginTop: 8, overflowX: 'auto' }}>
+              <div style={{ marginTop: 8, overflowX: 'auto', maxHeight: 340, overflowY: 'auto' }}>
                 {ruleTraceResults.length === 0 ? (
                   <div style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)' }}>No trace available</div>
                 ) : (
@@ -641,7 +684,8 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
                     </thead>
                     <tbody>
                       {ruleTraceResults.map((tr, i) => {
-                        const meta = getRuleMeta(tr.ruleId);
+                        const meta = getRuleMeta(tr.ruleId, policyMeta);
+                        const failLabel = tr.kind === 'SOFT' ? 'ESCALATE' : 'VETOED';
                         return (
                           <tr key={i} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
                             <td style={{ padding: '6px 8px' }}>
@@ -652,7 +696,10 @@ export const AgentLabView: React.FC<AgentLabViewProps> = ({ role }) => {
                             </td>
                             <td style={{ padding: '6px 8px' }}>{tr.kind}</td>
                             <td style={{ padding: '6px 8px' }}>
-                              <StatusPill status={tr.passed ? 'PASS' : 'FAIL'} />
+                              <StatusPill
+                                status={tr.passed ? 'PASS' : tr.kind === 'SOFT' ? 'ESCALATED' : 'FAIL'}
+                                label={tr.passed ? 'PASS' : failLabel}
+                              />
                             </td>
                             <td style={{ padding: '6px 8px', color: 'var(--color-text-dim)' }}>
                               {tr.detail ?? '—'}

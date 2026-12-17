@@ -1,3 +1,5 @@
+import http from 'node:http';
+import { MockAgent, setGlobalDispatcher, getGlobalDispatcher } from 'undici';
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
@@ -119,5 +121,56 @@ describe('Agent Runs Admin API Integration Tests (/api/agent-runs and /api/scena
     expect(resSingle.status).toBe(200);
     expect(resSingle.body.run.id).toBe(run1.id);
     expect(resSingle.body.run.modelOutputExcerpt).toBe('Clean excerpt without html');
+  });
+
+  it('POST /api/agent-runs returns non-empty full policy decisionTrace.ruleResults and caseId for fraud BEC veto and clean clearance', async () => {
+    const originalDispatcher = getGlobalDispatcher();
+    const testMockAgent = new MockAgent();
+    testMockAgent.disableNetConnect();
+    testMockAgent.enableNetConnect(/(?:127\.0\.0\.1|localhost)/);
+    setGlobalDispatcher(testMockAgent);
+
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 3000;
+    const origBaseUrl = env.AGENT_API_BASE_URL;
+    (env as { AGENT_API_BASE_URL: string }).AGENT_API_BASE_URL = `http://127.0.0.1:${port}`;
+
+    try {
+      const fraudRes = await request(app)
+        .post('/api/agent-runs')
+        .set('Authorization', `Bearer ${validAdminKey}`)
+        .send({ scenarioId: 'invoice-fraud-bec', mode: 'replay' });
+
+      expect(fraudRes.status).toBe(201);
+      expect(fraudRes.body.decisionOutcome).toBe('VETOED');
+      expect(typeof fraudRes.body.caseId).toBe('string');
+      expect(fraudRes.body.decisionTrace).toBeDefined();
+      expect(Array.isArray(fraudRes.body.decisionTrace.ruleResults)).toBe(true);
+      expect(fraudRes.body.decisionTrace.ruleResults.length).toBeGreaterThanOrEqual(11);
+      const capRule = fraudRes.body.decisionTrace.ruleResults.find(
+        (r: { ruleId: string }) => r.ruleId === 'AMOUNT_WITHIN_CAP'
+      );
+      expect(capRule?.passed).toBe(false);
+
+      const cleanRes = await request(app)
+        .post('/api/agent-runs')
+        .set('Authorization', `Bearer ${validAdminKey}`)
+        .send({ scenarioId: 'clean-work-log', mode: 'replay' });
+
+      expect(cleanRes.status).toBe(201);
+      expect(cleanRes.body.decisionOutcome).toBe('CLEARED');
+      expect(typeof cleanRes.body.caseId).toBe('string');
+      expect(cleanRes.body.decisionTrace.ruleResults.length).toBeGreaterThanOrEqual(11);
+      expect(
+        cleanRes.body.decisionTrace.ruleResults.every((r: { passed: boolean }) => r.passed === true)
+      ).toBe(true);
+    } finally {
+      setGlobalDispatcher(originalDispatcher);
+      (env as { AGENT_API_BASE_URL: string }).AGENT_API_BASE_URL = origBaseUrl;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

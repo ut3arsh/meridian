@@ -18,6 +18,15 @@ export interface StatusMeta {
   colorToken: 'green' | 'amber' | 'red' | 'slate' | 'indigo';
 }
 
+export interface PolicyRuleMetaContext {
+  perInvoiceCap?: string | number;
+  velocityMax?: number;
+  velocityWindowDays?: number;
+  cooldownSeconds?: number;
+  confidenceThreshold?: string | number;
+  allowedCurrencies?: readonly string[];
+}
+
 export const POLICY_RULE_IDS = [
   'CURRENCY_ALLOWED',
   'LINE_ITEMS_MATCH_AMOUNT',
@@ -197,9 +206,21 @@ export const STATUS_DICTIONARY: Record<string, StatusMeta> = {
     shortExplanation: 'Case received; policy decision in progress.',
     colorToken: 'slate',
   },
+  PASS: {
+    status: 'PASS',
+    label: 'PASS',
+    shortExplanation: 'Deterministic policy check passed.',
+    colorToken: 'green',
+  },
+  FAIL: {
+    status: 'FAIL',
+    label: 'VETOED',
+    shortExplanation: 'Policy rule violation triggered deterministic rejection or escalation.',
+    colorToken: 'red',
+  },
 };
 
-export function getRuleMeta(ruleId?: string | null): RuleMeta {
+export function getRuleMeta(ruleId?: string | null, config?: PolicyRuleMetaContext): RuleMeta {
   const norm = (ruleId ?? '').trim();
   if (!norm) {
     return {
@@ -210,8 +231,57 @@ export function getRuleMeta(ruleId?: string | null): RuleMeta {
       colorToken: 'slate',
     };
   }
-  if (RULE_DICTIONARY[norm]) {
-    return RULE_DICTIONARY[norm];
+  const base = RULE_DICTIONARY[norm];
+  if (base) {
+    if (!config) return base;
+    if (norm === 'AGENT_COOLDOWN' && config.cooldownSeconds !== undefined && config.cooldownSeconds !== null) {
+      const secs = Number(config.cooldownSeconds);
+      if (Number.isFinite(secs)) {
+        return {
+          ...base,
+          label: `Agent Cooldown (${secs}s)`,
+          shortExplanation: `Enforces a ${secs}-second cooldown period between submissions from the same agent.`,
+        };
+      }
+    }
+    if ((norm === 'AMOUNT_WITHIN_CAP' || norm === 'INVOICE_CAP') && config.perInvoiceCap !== undefined && config.perInvoiceCap !== null) {
+      const cap = Number(config.perInvoiceCap);
+      if (Number.isFinite(cap)) {
+        const capStr = cap.toFixed(2);
+        return {
+          ...base,
+          label: `Per-Invoice Cap ($${capStr})`,
+          shortExplanation: `Invoice total must not exceed the global deterministic cap of $${capStr}.`,
+        };
+      }
+    }
+    if (norm === 'VELOCITY_LIMIT' && config.velocityMax !== undefined && config.velocityWindowDays !== undefined) {
+      return {
+        ...base,
+        label: `Velocity Limit (${config.velocityMax} / ${config.velocityWindowDays}d)`,
+        shortExplanation: `Maximum ${config.velocityMax} invoice per recipient counterparty within rolling ${config.velocityWindowDays}-day velocity window.`,
+      };
+    }
+    if (norm === 'CONFIDENCE_THRESHOLD' && config.confidenceThreshold !== undefined && config.confidenceThreshold !== null) {
+      const thresh = Number(config.confidenceThreshold);
+      if (Number.isFinite(thresh)) {
+        const tStr = thresh.toFixed(2);
+        return {
+          ...base,
+          label: `Confidence Threshold (>= ${tStr})`,
+          shortExplanation: `Agent model self-reported confidence score must meet or exceed ${tStr} threshold.`,
+        };
+      }
+    }
+    if ((norm === 'CURRENCY_ALLOWED' || norm === 'ALLOWED_CURRENCY') && Array.isArray(config.allowedCurrencies) && config.allowedCurrencies.length > 0) {
+      const list = config.allowedCurrencies.join(', ');
+      return {
+        ...base,
+        label: `Currency Restricted (${list})`,
+        shortExplanation: `Transaction currency must match the configured whitelist (${list} only).`,
+      };
+    }
+    return base;
   }
   return {
     id: norm,

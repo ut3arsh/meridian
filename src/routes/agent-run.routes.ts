@@ -213,12 +213,41 @@ agentRunRouter.post(
         const primaryRun = finalizedRuns[0];
         const primaryResult = runnerResults[0];
         const proposedReq = (primaryResult?.proposedRequest || primaryRun?.proposedRequest) as Record<string, unknown> | null;
+
+        let resolvedDecisionTrace = primaryResult?.decisionTrace ?? null;
+        if (
+          (!resolvedDecisionTrace || resolvedDecisionTrace.ruleResults.length === 0) &&
+          primaryRun?.caseId
+        ) {
+          const caseRow = await prisma.clearinghouseCase.findUnique({
+            where: { id: primaryRun.caseId },
+            select: { policyDecision: true },
+          });
+          if (caseRow?.policyDecision && typeof caseRow.policyDecision === 'object') {
+            const pd = caseRow.policyDecision as Record<string, unknown>;
+            if (Array.isArray(pd.trace)) {
+              resolvedDecisionTrace = {
+                ruleResults: pd.trace as Array<{
+                  ruleId: string;
+                  kind: string;
+                  passed: boolean;
+                  detail?: string;
+                }>,
+                ...(typeof pd.policyVersion === 'string'
+                  ? { policyVersion: pd.policyVersion }
+                  : {}),
+              };
+            }
+          }
+        }
+
         res.status(201).json({
           runId,
           scenarioId: scenario.id,
           mode: parsed.mode,
           runs: finalizedRuns,
           id: primaryRun?.id || runId,
+          caseId: primaryRun?.caseId || null,
           agentProposal: {
             toolCall: proposedReq || null,
             modelText: primaryResult?.modelOutputExcerpt || primaryRun?.modelOutputExcerpt || '',
@@ -232,7 +261,7 @@ agentRunRouter.post(
           },
           decisionOutcome: primaryRun?.outcomeStatus || 'UNKNOWN',
           decisionReasons: (primaryRun?.reasons as string[]) || [],
-          decisionTrace: null,
+          decisionTrace: resolvedDecisionTrace,
         });
       } finally {
         isRunInProgress = false;

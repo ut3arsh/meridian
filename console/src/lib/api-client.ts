@@ -477,6 +477,7 @@ export type ScenarioItem = z.infer<typeof ScenarioItemSchema>;
 
 export const AgentRunResultSchema = z.object({
   id: z.string(),
+  caseId: z.string().nullable().optional(),
   scenarioId: z.string(),
   mode: z.string(),
   agentProposal: z.object({

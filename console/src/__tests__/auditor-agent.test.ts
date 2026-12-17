@@ -6,6 +6,8 @@ import {
   readOnlyApiClient,
 } from '../lib/read-only-client.js';
 import {
+  AUDITOR_PROMPT_STARTERS,
+  AUDITOR_SYSTEM_PROMPT,
   AUDITOR_TOOL_DEFINITIONS,
   executeAuditorTool,
   explainCaseArgsSchema,
@@ -380,6 +382,14 @@ describe('Trust Auditor Agent & Security Isolation', () => {
         tool_call_id: 'call_ledger_999',
         content: '{"valid":true,"entriesChecked":42}',
       });
+    });
+
+    it('instructs compact narrow-drawer formatting and strict read-only refusal', () => {
+      expect(AUDITOR_SYSTEM_PROMPT).toMatch(/NEVER emit Markdown tables with 3 or more columns/i);
+      expect(AUDITOR_SYSTEM_PROMPT).toMatch(/compact stacked bullet items/i);
+      expect(AUDITOR_SYSTEM_PROMPT).toMatch(/ReadOnlyApiClient/i);
+      expect(AUDITOR_SYSTEM_PROMPT).toMatch(/REFUSE/i);
+      expect(AUDITOR_PROMPT_STARTERS.length).toBeGreaterThanOrEqual(4);
     });
   });
 });
