@@ -19,7 +19,7 @@ Meridian separates **untrusted AI invoice generation** from **deterministic fina
 
 ### Visual Walkthrough
 
-| Agent Lab: `$4,800` BEC Fraud Veto (`11`-Rule Trace) | Tamper Lab: Cryptographic `ENTRY_HASH_MISMATCH` |
+| **Agent Lab — $4,800 Fraud Veto & 11-Rule Trace** | **Tamper Lab — Cryptographic ENTRY_HASH_MISMATCH** |
 | :---: | :---: |
 | ![Agent Lab deterministic BEC fraud veto with 11-rule trace](docs/screenshots/showcase-agent-lab-veto.jpg) | ![Tamper Lab client-side SHA-256 mismatch detection](docs/screenshots/showcase-tamper-lab-mismatch.jpg) |
 | **Trust Report: AG Studio Overview & Volume Split** | **Trust Auditor AI: Read-Only Refusal & Receivables** |
@@ -276,7 +276,7 @@ The client enforces strict free-tier hygiene: concurrency mutex = 1, request spa
 
 ---
 
-## Meridian Trust Console & AG Studio (Task 5A, 5B, 5C)
+## Meridian Trust Console & AG Studio
 
 The **Meridian Trust Console** is a ledger-grade, fintech UI built with React 19, TypeScript, and AG Grid Community Quartz Theme, embedding **AG Studio v3.0** for real-time clearinghouse analytics.
 
