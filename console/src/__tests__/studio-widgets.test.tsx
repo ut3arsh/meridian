@@ -207,5 +207,17 @@ describe('AG Studio Custom Widgets', () => {
       expect(screen.getByText('10-24')).toBeDefined();
       expect(screen.getByText('10-25')).toBeDefined();
     });
+
+    it('renders dynamic active cooldown label when policyConfig is provided in context', () => {
+      const mockProps = {
+        context: {
+          rule_results: fixtureRuleResults,
+          policyConfig: { cooldownSeconds: 15, perInvoiceCap: '100.00' },
+        },
+      } as unknown as Parameters<typeof RuleHeatmapWidget>[0];
+
+      render(<RuleHeatmapWidget {...mockProps} />);
+      expect(screen.getByText('Agent Cooldown (15s)')).toBeDefined();
+    });
   });
 });

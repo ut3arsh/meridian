@@ -1,5 +1,6 @@
 import { spawn, ChildProcess } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 class SimpleCDP {
@@ -98,8 +99,8 @@ async function runCapture() {
 
   const serverProc = await ensureServerRunning();
 
-  const chromePath = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-  const profileDir = 'C:\\Users\\BIT PATNA\\AppData\\Local\\Temp\\chrome_cdp_screens_5d';
+  const chromePath = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+  const profileDir = path.join(os.tmpdir(), 'chrome_cdp_screens_5d');
 
   // Ensure screenshot directories exist
   fs.mkdirSync('docs/screenshots/1920x1080/db-up', { recursive: true });

@@ -610,6 +610,12 @@ pre.code-view {
   vertical-align: top;
 }
 
+.meridian-trust-report .ag-header-cell,
+.meridian-trust-report .ag-cell {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
 /* Accessibility: High-Visibility Focus Rings */
 :focus-visible,
 button:focus-visible,

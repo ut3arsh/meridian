@@ -87,7 +87,7 @@ Meridian implements a two-tier keepalive system that ensures regular database re
    - Configure an HTTP monitor targeting `https://<your-render-subdomain>.onrender.com/api/health` every **5 minutes**.
    - **Why this works**: Unlike `/api/live` (which is an instant in-memory orchestrator check), `/api/health` performs a real database query against `audit_ledger_entries` to inspect the latest cryptographic sequence number. Every ping executes an authentic `SELECT` query, resetting Supabase's inactivity timer.
 2. **Redundant: GitHub Actions Cron Workflow**:
-   - The repository includes [.github/workflows/keepalive.yml](file:///.github/workflows/keepalive.yml) scheduled to run every **6 hours**:
+   - The repository includes [.github/workflows/keepalive.yml](../.github/workflows/keepalive.yml) scheduled to run every **6 hours**:
      ```yaml
      schedule:
        - cron: '0 */6 * * *'
@@ -126,7 +126,7 @@ Meridian uses Render's **Infrastructure as Code (Blueprint)** specification.
 1. Log in to [Render](https://dashboard.render.com).
 2. Click **New** -> **Blueprint**.
 3. Select your `meridian` Git repository and branch (`main`).
-4. Render will detect [render.yaml](file:///render.yaml).
+4. Render will detect [render.yaml](../render.yaml).
 
 ### Step 2: Configure Secrets in Render Dashboard
 Render will prompt you to provide values for variables declared with `sync: false`:

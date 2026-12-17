@@ -75,9 +75,9 @@ export const CASES_FIELDS: AgFieldDefinition<MeridianRegistry>[] = [
   { id: 'createdAt', name: 'Created At', format: 'dateTimeFormat' },
   { id: 'agentId', name: 'Agent ID', format: 'textFormat' },
   { id: 'recipientEmail', name: 'Recipient', format: 'textFormat' },
-  { id: 'amount', name: 'Amount', format: 'currencyFormat' },
-  { id: 'settledAmount', name: 'Settled Amount', format: 'currencyFormat' },
-  { id: 'vetoedAmount', name: 'Blocked Amount', format: 'currencyFormat' },
+  { id: 'amount', name: 'Amount', format: 'currencyFormat', formatOptions: { format: '$#,##0.00' } },
+  { id: 'settledAmount', name: 'Settled Amount', format: 'currencyFormat', formatOptions: { format: '$#,##0.00' } },
+  { id: 'vetoedAmount', name: 'Blocked Amount', format: 'currencyFormat', formatOptions: { format: '$#,##0.00' } },
   { id: 'currency', name: 'Currency', format: 'textFormat' },
   { id: 'status', name: 'Status', format: 'textFormat' },
   { id: 'autonomyLevel', name: 'Autonomy Level', format: 'textFormat' },
@@ -100,7 +100,7 @@ export const RULE_RESULTS_FIELDS: AgFieldDefinition<MeridianRegistry>[] = [
 export const RECEIVABLES_FIELDS: AgFieldDefinition<MeridianRegistry>[] = [
   { id: 'counterpartyEmail', name: 'Counterparty Email', format: 'textFormat' },
   { id: 'counterpartyName', name: 'Counterparty', format: 'textFormat' },
-  { id: 'amount', name: 'Amount Owed', format: 'currencyFormat' },
+  { id: 'amount', name: 'Amount Owed', format: 'currencyFormat', formatOptions: { format: '$#,##0.00' } },
   { id: 'caseCount', name: 'Invoices', format: 'integerFormat' },
   { id: 'oldestAgeDays', name: 'Oldest Age (Days)', format: 'integerFormat' },
   { id: 'agingBucket', name: 'Aging Bucket', format: 'textFormat' },
@@ -122,7 +122,7 @@ export const LEDGER_EVENTS_FIELDS: AgFieldDefinition<MeridianRegistry>[] = [
   { id: 'recordedAt', name: 'Recorded At', format: 'dateTimeFormat' },
   { id: 'actionType', name: 'Action Type', format: 'textFormat' },
   { id: 'status', name: 'Status', format: 'textFormat' },
-  { id: 'amount', name: 'Amount', format: 'currencyFormat' },
+  { id: 'amount', name: 'Amount', format: 'currencyFormat', formatOptions: { format: '$#,##0.00' } },
 ];
 
 export function computeAgingBucket(days: number): '0-7 days' | '8-30 days' | '31+ days' {

@@ -28,6 +28,7 @@ import {
 } from '../studio/auditor-agent.js';
 import { api } from '../lib/api-client.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
+import type { PolicyRuleMetaContext } from '../lib/rule-labels.js';
 
 import type { MeridianRegistry } from '../studio/interfaces.js';
 
@@ -50,6 +51,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
   const [lastRefreshedAt, setLastRefreshedAt] = useState<string>('');
   const [aiAssistantEnabled, setAiAssistantEnabled] = useState<boolean | null>(null);
   const [aiModelLabel, setAiModelLabel] = useState<string>('Groq LLM');
+  const [policyConfig, setPolicyConfig] = useState<PolicyRuleMetaContext | undefined>(undefined);
   const [activePageId, setActivePageId] = useState<string>('overview');
   const [copiedPrompt, setCopiedPrompt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -176,7 +178,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
             }
           }
 
-          // Upgrade Receivables height so all 3 counterparties render without inner clipping
+          // Upgrade Receivables height and detail grid column sizing so headers/rows remain readable
           const receivablesPage = parsed.pages.find((p) => p.id === 'receivables');
           if (receivablesPage?.widgetLayout) {
             const matrixLayout = receivablesPage.widgetLayout['who-owes-what-widget'];
@@ -189,6 +191,26 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
                   yTrack: 20,
                 },
               };
+            }
+          }
+          if (receivablesPage?.widgets?.['grid-open-receivables']) {
+            const recGrid = receivablesPage.widgets['grid-open-receivables'] as {
+              format?: { title?: { enabled?: boolean; text?: string }; style?: { columnAutoSize?: boolean } };
+              [key: string]: unknown;
+            };
+            if (!recGrid.format?.style?.columnAutoSize) {
+              receivablesPage.widgets['grid-open-receivables'] = {
+                ...recGrid,
+                format: {
+                  ...recGrid.format,
+                  title: recGrid.format?.title ?? { enabled: true, text: 'Outstanding Receivables Detail Grid' },
+                  style: {
+                    ...(recGrid.format?.style ?? {}),
+                    columnAutoSize: true,
+                    headerRow: { wrapText: true },
+                  },
+                },
+              } as typeof recGrid;
             }
           }
           parsed.panels = {
@@ -235,6 +257,7 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
         if (!mounted) return;
         setAiAssistantEnabled(Boolean(cfg.aiAssistantEnabled));
         if (cfg.aiModelLabel) setAiModelLabel(cfg.aiModelLabel);
+        if (cfg.policySummary) setPolicyConfig(cfg.policySummary as PolicyRuleMetaContext);
       })
       .catch((err) => {
         console.warn('[TrustReport] Could not check public config for AI status:', err);
@@ -339,8 +362,9 @@ export const TrustReportView: React.FC<TrustReportViewProps> = ({
       receivables: dataSnapshot?.receivables || [],
       agent_runs: dataSnapshot?.agent_runs || [],
       ledger_events: dataSnapshot?.ledger_events || [],
+      policyConfig,
     }),
-    [dataSnapshot]
+    [dataSnapshot, policyConfig]
   );
 
   const pendingPromptRef = useRef<string | null>(null);

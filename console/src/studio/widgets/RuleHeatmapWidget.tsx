@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import type { AgWidgetParams } from 'ag-studio';
 import type { RuleResultDataRow } from '../data.js';
-import { POLICY_RULE_IDS, getRuleMeta } from '../../lib/rule-labels.js';
+import { POLICY_RULE_IDS, getRuleMeta, type PolicyRuleMetaContext } from '../../lib/rule-labels.js';
 
 export interface HeatmapMatrix {
   days: string[];
@@ -112,6 +112,8 @@ export function getCellColor(count: number): { bg: string; text: string; border:
 
 export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
   const { context, api } = props;
+
+  const policyConfig = (context as { policyConfig?: PolicyRuleMetaContext } | undefined)?.policyConfig;
 
   const ruleResults: RuleResultDataRow[] = useMemo(() => {
     if (context && Array.isArray((context as { rule_results?: RuleResultDataRow[] }).rule_results)) {
@@ -237,7 +239,7 @@ export const RuleHeatmapWidget: React.FC<AgWidgetParams> = (props) => {
           </thead>
           <tbody>
             {rules.map((ruleId) => {
-              const meta = getRuleMeta(ruleId);
+              const meta = getRuleMeta(ruleId, policyConfig);
               return (
                 <tr
                   key={ruleId}

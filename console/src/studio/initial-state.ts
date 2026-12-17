@@ -169,6 +169,10 @@ export const DEFAULT_INITIAL_STATE: AgReportState<MeridianRegistry> = {
           },
           format: {
             title: { enabled: true, text: 'Outstanding Receivables Detail Grid' },
+            style: {
+              columnAutoSize: true,
+              headerRow: { wrapText: true },
+            },
           },
         },
       },

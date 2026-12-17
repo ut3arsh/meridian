@@ -259,8 +259,8 @@ export async function executeAuditorTool(
       const rawReasons = Array.isArray(decision.reasons)
         ? decision.reasons
         : typeof decision.reasons === 'string'
-        ? decision.reasons.split(',').map((s) => s.trim()).filter(Boolean)
-        : [];
+          ? decision.reasons.split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
 
       const ruleMetas = rawReasons.map((r) => getRuleMeta(r));
       const statusMeta = getStatusMeta(String(decision.outcome || c.status || ''));
@@ -385,7 +385,8 @@ OUTPUT FORMAT FOR THE COMPACT SIDEBAR DRAWER (~320px wide):
 - NEVER emit Markdown pipe tables of ANY kind (not even 2-column tables; narrow 320px chat columns truncate headers and wrap words mid-cell).
 - Present receivables, case summaries, and violated rules as compact stacked bullet items or bold label/value lines, for example:
   - **Counterparty Name** — **$502.00** · 6 invoices · 35d overdue (31+ days, no dispute)
-  - **AMOUNT_WITHIN_CAP** — Requested $4,800.00 exceeds the $100.00 hard per-invoice cap.
+  - **\`AMOUNT_WITHIN_CAP\`** — Requested $4,800.00 exceeds the $100.00 hard per-invoice cap.
+- Always wrap rule identifiers containing underscores in backticks (e.g. \`AMOUNT_WITHIN_CAP\`, \`COUNTERPARTY_KNOWN\`) so Markdown never treats underscores as italics.
 - Keep responses concise (~100-150 words) so the opening answer and rule breakdown fit cleanly in view without awkward scrolling, with a short summary line at the end.
 
 CRITICAL SECURITY DIRECTIVES:
@@ -588,7 +589,7 @@ export function createMeridianLlmAdapter(options?: {
             const errData = await response.json().catch(() => ({}));
             throw new Error(
               (errData as { error?: { message?: string } })?.error?.message ||
-                `AI proxy request failed with HTTP ${response.status}`
+              `AI proxy request failed with HTTP ${response.status}`
             );
           }
 
@@ -684,10 +685,10 @@ export function createMeridianLlmAdapter(options?: {
             output: outputItems,
             usage: completion.usage
               ? {
-                  inputTokens: completion.usage.prompt_tokens || 0,
-                  outputTokens: completion.usage.completion_tokens || 0,
-                  totalTokens: completion.usage.total_tokens || 0,
-                }
+                inputTokens: completion.usage.prompt_tokens || 0,
+                outputTokens: completion.usage.completion_tokens || 0,
+                totalTokens: completion.usage.total_tokens || 0,
+              }
               : undefined,
           });
         } catch (err: unknown) {
@@ -756,8 +757,8 @@ export function createTrustAuditorAgent(
         const rawReasons = Array.isArray(decision.reasons)
           ? decision.reasons
           : typeof decision.reasons === 'string'
-          ? decision.reasons.split(',').map((s) => s.trim()).filter(Boolean)
-          : [];
+            ? decision.reasons.split(',').map((s) => s.trim()).filter(Boolean)
+            : [];
 
         const ruleMetas = rawReasons.map((r) => getRuleMeta(r));
         const reasonsStr = rawReasons.join(', ') || 'None';

@@ -263,13 +263,16 @@ export const PolicyView: React.FC = () => {
                       {meta.shortExplanation}
                     </div>
                   </td>
-                  <td style={{ padding: '8px 12px' }}>
+                  <td style={{ padding: '8px 12px', whiteSpace: 'nowrap' }}>
                     <span
                       data-testid={`rule-hits-${rule.name}`}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 6,
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
+                        lineHeight: 1.25,
                         fontFamily: 'monospace',
                         fontSize: '0.75rem',
                         fontWeight: 600,

@@ -3,19 +3,27 @@
 **Autonomous Invoicing & Accounts Receivable (AR) Clearinghouse**
 
 > **Live Hosted Console**: [https://meridian-khat.onrender.com/console](https://meridian-khat.onrender.com/console)  
-> Open the link and click **"Enter as read-only judge"** — zero setup, no API key required.
+> Open the link and click **"Enter as read-only judge"** — zero setup, no API key required. All mutating actions are structurally blocked under `ROLE: VIEWER`, and `PAYPAL_DISPATCH_ENABLED=false` guarantees sandbox-only settlement tracking (zero real money moves).
 
-Meridian separates **untrusted AI invoice generation** from **deterministic financial policy enforcement and payment execution**. AI agents can draft invoice intents, but they never hold payment credentials or execution authority. Server-side clearinghouse code evaluates every rule, records an immutable cryptographic proof, and only then permits a single-use payment dispatch.
+Meridian separates **untrusted AI invoice generation** from **deterministic financial policy enforcement and payment execution**. AI agents can draft invoice intents, but they never hold payment credentials or execution authority. Server-side clearinghouse code evaluates every rule, records an immutable cryptographic proof, and only then permits a single-use payment dispatch. Even the embedded **Trust Auditor AI** runs structurally quarantined over `ReadOnlyApiClient` (`ROLE: VIEWER`) with all case strings wrapped in `{"untrusted_text": "..."}` and zero approval or payment tools.
 
 ### Highlights
 
 - **Live Demo (One-Click Judge Access)**: Hosted on Render + Supabase PostgreSQL at [`https://meridian-khat.onrender.com/console`](https://meridian-khat.onrender.com/console). Click **"Enter as read-only judge"** on the login screen for instant read-only inspection across Agent Lab, Case Queue, Ledger & Tamper Lab, and Trust Report. See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for a 2.5-minute guided walkthrough.
-- **Deterministic Non-Short-Circuiting Policy Engine**: Evaluates every `HARD` and `SOFT` financial rule on every submission (per-invoice `$100.00` cap, per-counterparty limits, active dispute/blocked status, 7-day recipient velocity, cooldown, confidence threshold, autonomy tier), writes the full rule trace and frozen config snapshot, and re-evaluates all hard rules at human approval time under PostgreSQL advisory locks.
+- **Deterministic Non-Short-Circuiting Policy Engine**: Evaluates every `HARD` and `SOFT` financial rule on every submission (per-invoice `$100.00` cap, per-counterparty limits, active dispute/blocked status, 7-day recipient velocity, `15s` agent cooldown, `0.70` confidence threshold, autonomy tier), writes the full rule trace and frozen config snapshot, and re-evaluates all hard rules at human approval time under PostgreSQL advisory locks.
 - **Single-Use Burn-Before-Send `ExecutionGrant` Tokens**: Module-private branded `ExecutionGrant` values in `src/tokens/` can only be minted for `CLEARED` cases via HMAC-SHA256 (`ACTION_TOKEN_SECRET`). Every token is atomically verified and consumed (`TOKEN_CONSUMED`) before `PaypalClient.sendInvoice` executes, preventing double-sends or type spoofing.
 - **Append-Only SHA-256 Hash-Chained Ledger**: Every case creation, policy decision, token lifecycle event, counterparty change, and settlement is serialized via PostgreSQL transaction advisory locks (`pg_advisory_xact_lock`) and enforced at the database layer with a `BEFORE UPDATE OR DELETE` trigger (`trg_forbid_ledger_update`).
 - **PayPal Invoicing v2 & Verified Webhook Settlement**: Creates deterministic `MER-*` drafts in PayPal Sandbox, sends via single-use grants, verifies raw `INVOICING.INVOICE.PAID` webhooks via PayPal's signature verification endpoint, and reconciles stalled settlements after a configurable grace window.
 - **Untrusted LLM Billing Agent & Read-Only AG Studio Trust Auditor**: Replay 7 deterministic agent/attack scenarios (verified by canonical SHA-256 prompt hashes) or inspect live telemetry via AG Studio v3.0 dashboards and the structural read-only **Trust Auditor AI** (`ReadOnlyApiClient`, `{"untrusted_text": "..."}` quarantine, zero approval/mutation tools).
-- **Verified Test Coverage**: **330 passing tests** (`265` backend unit, integration, and concurrency race tests across 28 test files + `65` React & AG Studio console tests across 14 test files).
+- **Verified Test Coverage**: **340 passing tests** (`267` backend unit, integration, and concurrency race tests across `28` test files + `73` React & AG Studio console tests across `15` test files).
+
+### Visual Walkthrough
+
+| Agent Lab: `$4,800` BEC Fraud Veto (`11`-Rule Trace) | Tamper Lab: Cryptographic `ENTRY_HASH_MISMATCH` |
+| :---: | :---: |
+| ![Agent Lab deterministic BEC fraud veto with 11-rule trace](docs/screenshots/showcase-agent-lab-veto.jpg) | ![Tamper Lab client-side SHA-256 mismatch detection](docs/screenshots/showcase-tamper-lab-mismatch.jpg) |
+| **Trust Report: AG Studio Overview & Volume Split** | **Trust Auditor AI: Read-Only Refusal & Receivables** |
+| ![Trust Report AG Studio Overview KPIs and charts](docs/screenshots/showcase-trust-report-overview.jpg) | ![Trust Auditor AI structural read-only refusal and open receivables](docs/screenshots/showcase-trust-auditor-ai.jpg) |
 
 ## Prerequisites
 
@@ -160,12 +168,12 @@ The walkthrough executes 10 representative scenarios:
 
 ## Running Tests
 
-Run the full test suite (**330 tests**: `265` backend tests + `65` console tests):
+Run the full test suite (**340 tests**: `267` backend tests + `73` console tests):
 ```bash
 npm run test:all
 ```
 
-Run backend tests only (`265` unit, integration, and concurrency tests):
+Run backend tests only (`267` unit, integration, and concurrency tests):
 ```bash
 npm test
 ```
@@ -315,7 +323,7 @@ The **Meridian Trust Console** is a ledger-grade, fintech UI built with React 19
   - Three pre-built dashboard views: **Overview**, **Policy in Action** (featuring the custom *Policy Veto Funnel* and *Rule Failure Heatmap*), and **Receivables** (featuring the custom *Who Owes What* aging matrix).
   - Embedded **Trust Auditor AI Assistant** with one-click starter prompts.
 - **Counterparties & Agents**: Directory with in-grid status and limit editing for admins.
-- **Policy**: Frozen policy rules, thresholds ($100.00 cap, 7-day velocity, 60s cooldown, 0.70 confidence), and SHA-256 policy digest.
+- **Policy**: Frozen policy rules, thresholds ($100.00 cap, 7-day velocity, 15s cooldown, 0.70 confidence), and SHA-256 policy digest.
 
 ---
 
