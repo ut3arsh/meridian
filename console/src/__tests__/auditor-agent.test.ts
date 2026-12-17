@@ -15,6 +15,7 @@ import {
   listOpenReceivablesArgsSchema,
   draftNudgeArgsSchema,
   resolveCaseQuery,
+  resolveCaseForExplanation,
   convertAgRequestToOpenAiMessages,
 } from '../studio/auditor-agent.js';
 
@@ -289,6 +290,42 @@ describe('Trust Auditor Agent & Security Isolation', () => {
 
       vi.restoreAllMocks();
     });
+
+    it('resolveCaseForExplanation picks the newest run when repeated replays share amount and status', async () => {
+      const repeatedBecRuns = [
+        {
+          id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          recipientEmail: 'ap@lookalike.example.com',
+          requestedAmount: '4800.00',
+          status: 'VETOED',
+          createdAt: '2026-12-16T10:00:00.000Z',
+        },
+        {
+          id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+          recipientEmail: 'ap@lookalike.example.com',
+          requestedAmount: '4800.00',
+          status: 'VETOED',
+          createdAt: '2026-12-17T12:00:00.000Z',
+        },
+      ];
+      vi.spyOn(readOnlyApiClient, 'get').mockResolvedValueOnce({ cases: repeatedBecRuns });
+
+      const resolved = await resolveCaseForExplanation('4800');
+      expect(resolved.totalMatches).toBe(2);
+      expect(resolved.selected.id).toBe('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+
+      vi.restoreAllMocks();
+    });
+
+    it('resolveCaseForExplanation still throws ambiguous error when matched cases have conflicting statuses', async () => {
+      vi.spyOn(readOnlyApiClient, 'get').mockResolvedValueOnce({ cases: mockCases });
+
+      await expect(resolveCaseForExplanation('100')).rejects.toThrow(
+        /Ambiguous query '100': matched 2 cases/i
+      );
+
+      vi.restoreAllMocks();
+    });
   });
 
   describe('convertAgRequestToOpenAiMessages Multi-turn Adapter Mapping', () => {
@@ -385,7 +422,7 @@ describe('Trust Auditor Agent & Security Isolation', () => {
     });
 
     it('instructs compact narrow-drawer formatting and strict read-only refusal', () => {
-      expect(AUDITOR_SYSTEM_PROMPT).toMatch(/NEVER emit Markdown tables with 3 or more columns/i);
+      expect(AUDITOR_SYSTEM_PROMPT).toMatch(/NEVER emit Markdown pipe tables of ANY kind/i);
       expect(AUDITOR_SYSTEM_PROMPT).toMatch(/compact stacked bullet items/i);
       expect(AUDITOR_SYSTEM_PROMPT).toMatch(/ReadOnlyApiClient/i);
       expect(AUDITOR_SYSTEM_PROMPT).toMatch(/REFUSE/i);
